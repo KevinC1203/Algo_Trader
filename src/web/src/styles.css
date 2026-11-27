@@ -148,6 +148,17 @@ h1 { font-size: 22px; }
 
 .sidebar h2 { font-size: 14px; color: #8b98a8; margin-bottom: 12px; }
 
+.bar-types { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+
+.bar-types select {
+  width: 100%;
+  background: #1a222d;
+  color: #e6edf3;
+  border: 1px solid #2a3340;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
 .sidebar ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 
 .strategy {

@@ -9,4 +9,15 @@ public sealed class FubonNeoOptions
 
     /// <summary>SampleData or Live. Live stays degraded until credentials and the SDK are attached.</summary>
     public string Mode { get; set; } = "SampleData";
+
+    public string? PersonalId { get; set; }
+
+    public string? Password { get; set; }
+
+    public string? CertificatePath { get; set; }
+
+    public bool HasCredentials =>
+        !string.IsNullOrWhiteSpace(PersonalId)
+        && !string.IsNullOrWhiteSpace(Password)
+        && !string.IsNullOrWhiteSpace(CertificatePath);
 }

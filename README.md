@@ -53,6 +53,8 @@ On Windows, `dotnet run --project src/AlgoTrader.Desktop` starts the same server
 
 Details, including how the sample files map onto trade-list columns, are in [docs/architecture.md](docs/architecture.md).
 
+Kevin's roadmap uses a different phase numbering than the notes below. Phase 0 is the layered shell (ports, DI, architecture tests, CI, WebView2, a chart of Fubon-shaped 1-minute bars). Phase 1 is the data layer: session-aligned synthesis, a throttled historical download plan, reconnect gap fill, and a DuckDB + Parquet bar store. The PowerLanguage work described under "Phase 1" further down landed ahead of that data layer. Live Fubon login still needs Kevin's credentials. See [AGENTS.md](AGENTS.md).
+
 ## Phase 1
 
 - SQLite bars and ticks, plus a MultiCharts CSV importer. `AggregateMinutes` builds 14-minute and 56-minute bars locally.

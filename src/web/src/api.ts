@@ -1,4 +1,4 @@
-import type { SessionInfo, StrategyDetails, StrategySummary } from "./types";
+import type { MarketBars, SessionInfo, SmokeInfo, StrategyDetails, StrategySummary } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -31,6 +31,19 @@ export function fetchStrategy(id: string, readOnly: boolean): Promise<StrategyDe
 
 export function fetchSession(readOnly: boolean): Promise<SessionInfo> {
   return read("/api/session", readOnly);
+}
+
+export function fetchSmoke(readOnly: boolean): Promise<SmokeInfo> {
+  return read("/api/market/smoke", readOnly);
+}
+
+export function fetchMarketBars(symbol: string, transform: string, interval: number, readOnly: boolean): Promise<MarketBars> {
+  const query = new URLSearchParams({
+    symbol,
+    transform,
+    interval: String(interval),
+  });
+  return read(`/api/market/bars?${query.toString()}`, readOnly);
 }
 
 export async function importStrategy(file: File, readOnly: boolean): Promise<{ id: string; name: string }> {

@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Application.Charts;
+using AlgoTrader.Application.Market;
+using AlgoTrader.Domain.Market;
 using AlgoTrader.Infrastructure;
 using AlgoTrader.Infrastructure.Monitoring;
 using AlgoTrader.Server.Hubs;
@@ -57,6 +59,31 @@ public static class ServerHost
 
         app.MapGet("/api/session", (IMonitorAccessPolicy policy, IConfiguration config, HttpContext http) =>
             Results.Ok(new { readOnly = IsReadOnly(policy, config, http) }));
+
+        app.MapGet("/api/market/smoke", async (FubonConnectivitySmoke smoke, CancellationToken cancellationToken) =>
+            Results.Ok(await smoke.RunAsync(cancellationToken: cancellationToken)));
+
+        app.MapGet("/api/market/bars", (string symbol, string transform, int interval, int? reversal, ChartSeriesBuilder charts) =>
+        {
+            if (!Enum.TryParse<ChartTransformType>(transform, ignoreCase: true, out var kind))
+            {
+                return Results.BadRequest(new { error = $"Unknown bar transform '{transform}'." });
+            }
+
+            try
+            {
+                var series = charts.Build(new ChartSeriesRequest(symbol, kind, interval, Reversal: reversal ?? 3));
+                return Results.Ok(new
+                {
+                    approximatedFromMinuteBars = series.ApproximatedFromMinuteBars,
+                    bars = series.Bars.Select(ApiMaps.Bar),
+                });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
 
         app.MapGet("/api/strategies", (IStrategyCatalog catalog) =>
             Results.Ok(catalog.List().Select(StrategySummary.From)));

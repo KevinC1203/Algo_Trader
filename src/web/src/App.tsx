@@ -1,10 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { fetchSession, fetchStrategies, fetchStrategy, importStrategy, rerunBacktest } from "./api";
+import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy, rerunBacktest } from "./api";
 import { ChartPane } from "./ChartPane";
-import type { StrategyDetails, StrategySummary } from "./types";
+import type { BarDto, StrategyDetails, StrategySummary } from "./types";
 
 const narrowQuery = "(max-width: 800px)";
+
+const barTypes = [
+  { key: "Time:1", transform: "Time", interval: 1, label: "1 min" },
+  { key: "Time:5", transform: "Time", interval: 5, label: "5 min" },
+  { key: "Time:10", transform: "Time", interval: 10, label: "10 min" },
+  { key: "Time:15", transform: "Time", interval: 15, label: "15 min" },
+  { key: "Time:30", transform: "Time", interval: 30, label: "30 min" },
+  { key: "Time:60", transform: "Time", interval: 60, label: "60 min" },
+  { key: "Time:14", transform: "Time", interval: 14, label: "14 min" },
+  { key: "HeikinAshi:1", transform: "HeikinAshi", interval: 1, label: "Heikin Ashi" },
+  { key: "Renko:8", transform: "Renko", interval: 8, label: "Renko" },
+  { key: "Range:10", transform: "Range", interval: 10, label: "Range" },
+  { key: "Volume:100", transform: "Volume", interval: 100, label: "Volume" },
+  { key: "Tick:5", transform: "Tick", interval: 5, label: "Tick" },
+  { key: "Kagi:10", transform: "Kagi", interval: 10, label: "Kagi" },
+  { key: "LineBreak:3", transform: "LineBreak", interval: 3, label: "Line break" },
+  { key: "PointAndFigure:10", transform: "PointAndFigure", interval: 10, label: "Point & figure" },
+];
 
 export function App() {
   const [narrow, setNarrow] = useState(() => window.matchMedia(narrowQuery).matches);
@@ -12,6 +30,11 @@ export function App() {
   const [strategies, setStrategies] = useState<StrategySummary[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [details, setDetails] = useState<StrategyDetails | null>(null);
+  const [mode, setMode] = useState<"market" | "strategy">("market");
+  const [barKey, setBarKey] = useState("Time:1");
+  const [marketBars, setMarketBars] = useState<BarDto[]>([]);
+  const [approximated, setApproximated] = useState(false);
+  const [smoke, setSmoke] = useState("");
   const [error, setError] = useState<string>("");
   const [live, setLive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,13 +56,46 @@ export function App() {
           return;
         }
         setStrategies(rows);
-        setSelectedId((current) => current || rows[0]?.id || "");
       })
       .catch((reason: unknown) => {
         if (!cancelled) {
           setError(reason instanceof Error ? reason.message : "Unable to reach the local server.");
         }
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [readOnly]);
+
+  useEffect(() => {
+    const choice = barTypes.find((item) => item.key === barKey) ?? barTypes[0];
+    let cancelled = false;
+    fetchMarketBars("TX~", choice.transform, choice.interval, readOnly)
+      .then((payload) => {
+        if (!cancelled) {
+          setMarketBars(payload.bars);
+          setApproximated(payload.approximatedFromMinuteBars);
+        }
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setError(reason instanceof Error ? reason.message : "Unable to load market bars.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [barKey, readOnly]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSmoke(readOnly)
+      .then((report) => {
+        if (!cancelled) {
+          setSmoke(report.detail);
+        }
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -83,7 +139,7 @@ export function App() {
         setLive(false);
       }
     });
-    connection
+    const starting = connection
       .start()
       .then(() => {
         if (!active) {
@@ -99,7 +155,9 @@ export function App() {
     return () => {
       active = false;
       connectionRef.current = null;
-      connection.stop().catch(() => undefined);
+      starting.finally(() => {
+        connection.stop().catch(() => undefined);
+      });
     };
   }, [readOnly]);
 
@@ -115,6 +173,10 @@ export function App() {
     () => strategies.find((strategy) => strategy.id === selectedId) ?? null,
     [strategies, selectedId],
   );
+  const barType = barTypes.find((item) => item.key === barKey) ?? barTypes[0];
+  const showingMarket = mode === "market";
+  const chartBars = showingMarket ? marketBars : (details?.bars ?? []);
+  const chartMarkers = showingMarket ? [] : (details?.markers ?? []);
 
   async function onImport(file: File) {
     if (readOnly) {
@@ -127,6 +189,7 @@ export function App() {
       const rows = await fetchStrategies(readOnly);
       setStrategies(rows);
       setSelectedId(imported.id);
+      setMode("strategy");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Import failed.");
     } finally {
@@ -154,13 +217,13 @@ export function App() {
     <div className="shell">
       <header className="topbar">
         <div>
-          <p className="eyebrow">AlgoTrader · Phase 0</p>
-          <h1>{details?.symbol ?? "TX~"} {details ? `· ${details.timeframe}` : ""}</h1>
+          <p className="eyebrow">AlgoTrader · Fubon sample</p>
+          <h1>{showingMarket ? `TX~ · ${barType.label}` : `${details?.symbol ?? "TX~"}${details ? ` · ${details.timeframe}` : ""}`}</h1>
         </div>
         <div className="topbar-meta">
           <span className={live ? "pill live" : "pill"}>{live ? "Live" : "Offline"}</span>
           <span className="pill">{readOnly ? "Read-only" : "Desktop"}</span>
-          {selected && (
+          {selected && !showingMarket && (
             <span className="pill">
               {formatProfit(selected.netProfit)} · {selected.tradeCount ?? 0} trades
             </span>
@@ -171,15 +234,25 @@ export function App() {
       {error && <p className="banner error">{error}</p>}
       <div className="workspace">
         <main className="chart-panel">
-          {details ? <ChartPane bars={details.bars} markers={details.markers} /> : <div className="chart-host empty">Loading chart…</div>}
+          {chartBars.length > 0 || showingMarket ? (
+            <ChartPane bars={chartBars} markers={chartMarkers} />
+          ) : (
+            <div className="chart-host empty">Loading chart…</div>
+          )}
           <footer className="chart-note">
             <div>
-              <strong>{details?.name ?? "Strategy"}</strong>
-              <span>{details?.status}</span>
+              <strong>{showingMarket ? `TX~ ${barType.label}` : (details?.name ?? "Strategy")}</strong>
+              <span>{showingMarket ? "Session aligned" : details?.status}</span>
             </div>
-            <p>{details?.windowNote}</p>
-            {details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
-            {details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
+            <p>
+              {showingMarket
+                ? approximated
+                  ? "No tick archive yet. Tick, volume, and range bars use one print per 1-minute close."
+                  : smoke || "Local 1-minute sample shaped like the Fubon feed."
+                : details?.windowNote}
+            </p>
+            {!showingMarket && details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
+            {!showingMarket && details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
             {!readOnly && (
               <label className="import">
                 Import
@@ -196,13 +269,13 @@ export function App() {
                 />
               </label>
             )}
-            {!readOnly && selected?.engine === "native" && (
+            {!showingMarket && !readOnly && selected?.engine === "native" && (
               <button type="button" onClick={onRerun} disabled={busy}>
                 {busy ? "Running…" : "Re-run backtest"}
               </button>
             )}
           </footer>
-          {details && details.trades.length > 0 && (
+          {!showingMarket && details && details.trades.length > 0 && (
             <div className="trades">
               <table>
                 <thead>
@@ -236,14 +309,38 @@ export function App() {
           )}
         </main>
         <aside className="sidebar">
+          <h2>Bars</h2>
+          <div className="bar-types">
+            <select
+              aria-label="Bar type"
+              value={showingMarket ? barKey : "strategy"}
+              onChange={(event) => {
+                if (event.target.value === "strategy") {
+                  return;
+                }
+                setBarKey(event.target.value);
+                setMode("market");
+              }}
+            >
+              {!showingMarket && <option value="strategy">Strategy bars</option>}
+              {barTypes.map((item) => (
+                <option key={item.key} value={item.key}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <h2>Strategies</h2>
           <ul>
             {strategies.map((strategy) => (
               <li key={strategy.id}>
                 <button
                   type="button"
-                  className={strategy.id === selectedId ? "strategy selected" : "strategy"}
-                  onClick={() => setSelectedId(strategy.id)}
+                  className={!showingMarket && strategy.id === selectedId ? "strategy selected" : "strategy"}
+                  onClick={() => {
+                    setSelectedId(strategy.id);
+                    setMode("strategy");
+                  }}
                 >
                   <span className="strategy-name">{strategy.name}</span>
                   <span className="strategy-sub">

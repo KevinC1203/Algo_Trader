@@ -12,8 +12,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Build
+        run: dotnet build AlgoTrader.slnx --configuration Release
       - name: Test
-        run: dotnet test AlgoTrader.slnx --configuration Release
+        run: dotnet test AlgoTrader.slnx --configuration Release --no-build
 
   frontend:
     runs-on: ubuntu-latest

@@ -13,6 +13,11 @@ public sealed class InMemoryTickRecorder : ITickRecorder
         ArgumentNullException.ThrowIfNull(tick);
         lock (_gate)
         {
+            if (tick.Serial is long serial && _ticks.Any(item => item.Symbol == tick.Symbol && item.Serial == serial))
+            {
+                return;
+            }
+
             _ticks.Add(tick);
         }
     }
@@ -25,6 +30,14 @@ public sealed class InMemoryTickRecorder : ITickRecorder
                 .Where(t => t.Symbol == symbol && t.Timestamp >= from && t.Timestamp <= to)
                 .OrderBy(t => t.Timestamp)
                 .ToArray();
+        }
+    }
+
+    public bool HasSerial(string symbol, long serial)
+    {
+        lock (_gate)
+        {
+            return _ticks.Any(tick => tick.Symbol == symbol && tick.Serial == serial);
         }
     }
 }

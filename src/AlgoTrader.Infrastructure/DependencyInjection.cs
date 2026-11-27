@@ -32,13 +32,46 @@ public static class DependencyInjection
             databasePath = Path.Combine(AppContext.BaseDirectory, "data", "algotrader.db");
         }
 
-        services.AddSingleton(new SqliteBarRepository(databasePath));
         services.AddSingleton(new SqliteTickRecorder(databasePath));
-        services.AddSingleton<IBarRepository>(provider => provider.GetRequiredService<SqliteBarRepository>());
         services.AddSingleton<ITickRecorder>(provider => provider.GetRequiredService<SqliteTickRecorder>());
+        if (string.Equals(configuration["Storage:Provider"], "DuckDb", StringComparison.OrdinalIgnoreCase))
+        {
+            var parquetRoot = configuration["Storage:ParquetRoot"];
+            if (string.IsNullOrWhiteSpace(parquetRoot))
+            {
+                parquetRoot = Path.Combine(AppContext.BaseDirectory, "data", "parquet");
+            }
+
+            services.AddSingleton<IBarRepository>(new DuckDbParquetBarStore(parquetRoot));
+        }
+        else
+        {
+            services.AddSingleton(new SqliteBarRepository(databasePath));
+            services.AddSingleton<IBarRepository>(provider => provider.GetRequiredService<SqliteBarRepository>());
+        }
         services.AddSingleton<MultiChartsCsvImporter>();
         services.AddSingleton<IBarAggregator, BarAggregator>();
         services.AddSingleton<IMultiDataSynchronizer, MultiDataSynchronizer>();
+        services.AddSingleton<ChartSeriesBuilder>();
+        services.AddSingleton<IRequestPacer, MinuteRequestPacer>();
+        services.AddSingleton<HistoricalBarDownloader>();
+        services.AddSingleton<ReconnectGapFiller>();
+        services.AddSingleton<FubonConnectivitySmoke>();
+        services.AddSingleton<IFubonSession, FubonNeoSession>();
+        var fubon = configuration.GetSection(FubonNeoOptions.SectionName).Get<FubonNeoOptions>() ?? new FubonNeoOptions();
+        var live = string.Equals(fubon.Mode, "Live", StringComparison.OrdinalIgnoreCase) && fubon.HasCredentials;
+        if (live)
+        {
+            services.AddSingleton<FubonSdkCandleSource>();
+            services.AddSingleton<IFubonHistoricalCandles>(provider => provider.GetRequiredService<FubonSdkCandleSource>());
+            services.AddSingleton<IFubonIntradaySource>(provider => provider.GetRequiredService<FubonSdkCandleSource>());
+        }
+        else
+        {
+            services.AddSingleton<RepositoryFubonCandleSource>();
+            services.AddSingleton<IFubonHistoricalCandles>(provider => provider.GetRequiredService<RepositoryFubonCandleSource>());
+            services.AddSingleton<IFubonIntradaySource>(provider => provider.GetRequiredService<RepositoryFubonCandleSource>());
+        }
         services.AddSingleton<IBacktestEngine, BacktestEngine>();
         services.AddSingleton<IParameterOptimizer, GridParameterOptimizer>();
         services.AddSingleton<IPortfolioReportCombiner, PortfolioReportCombiner>();

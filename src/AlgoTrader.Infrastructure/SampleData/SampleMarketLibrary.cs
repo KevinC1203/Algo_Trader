@@ -42,9 +42,32 @@ public sealed class SampleMarketLibrary
         TradeLegs = LoadLegs();
         _merged = new Dictionary<BarSeriesKey, IReadOnlyList<Bar>>
         {
+            [new BarSeriesKey(Symbol, "1 min")] = BuildTaiwanIndexOneMinute(new DateOnly(2024, 10, 29)),
             [new BarSeriesKey(Symbol, "5 min")] = Merge("tx-5min-20241029.csv", "tx-5min-20241111.csv"),
             [new BarSeriesKey(Symbol, "14 min")] = Merge("tx-14min-20241104-1114.csv", "tx-14min-20260109-0112.csv"),
         };
+    }
+
+    /// <summary>
+    /// One day session of end-labeled 1-minute bars, 08:46 through 13:45 Taipei.
+    /// This is the local stand-in for a Fubon 1-minute download until live credentials are verified.
+    /// </summary>
+    public static IReadOnlyList<Bar> BuildTaiwanIndexOneMinute(DateOnly date)
+    {
+        var open = new DateTimeOffset(date.ToDateTime(new TimeOnly(8, 45)), TimeSpan.FromHours(8));
+        var bars = new List<Bar>(300);
+        var previous = 23000d;
+        for (var i = 1; i <= 300; i++)
+        {
+            var close = 23000d + (i % 17) - 8d;
+            var barOpen = previous;
+            var high = Math.Max(barOpen, close) + (i % 3);
+            var low = Math.Min(barOpen, close) - (i % 2);
+            bars.Add(new Bar(open.AddMinutes(i), barOpen, high, low, close, 10 + (i % 5)));
+            previous = close;
+        }
+
+        return bars;
     }
 
     public IReadOnlyList<McTradeLeg> TradeLegs { get; }

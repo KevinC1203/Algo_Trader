@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\AlgoTrader.Application\AlgoTrader.Application.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="DuckDB.NET.Data.Full" Version="1.5.6.1" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
   </ItemGroup>
 
