@@ -1,1 +1,58 @@
-# Algo_Trader
+# AlgoTrader
+
+Windows-first quantitative trading platform for futures and options, with a path to stocks. Phase 0 is the SOLID skeleton: domain models, ports, a bar-close backtest engine, an ASP.NET Core local server, a Windows WebView2 shell, and a React chart. It replaces the MultiCharts workflow used by the `OB`, `TX_SX`, and `TX_EKel14` studies without embedding PowerBridge.
+
+Market data is shaped for the Fubon Neo API v2.5.0. Charts use [openalgo-charts](https://marketcalls.github.io/openalgo-charts/) 2.7.5. Native C# strategies implement `IStrategy` today. The Phase 1 PowerLanguage transpiler will emit the same interface. Kevin's three studies and their trade lists are the golden fixtures for that work; they are not executed in this phase.
+
+## Layout
+
+```
+src/AlgoTrader.Domain            instruments, bars, orders, trades, sessions
+src/AlgoTrader.Application       ports, bar-close engine, aggregation, optimizer
+src/AlgoTrader.Infrastructure    Fubon sample adapter, in-memory storage
+src/AlgoTrader.Server            REST + SignalR on http://127.0.0.1:5188
+src/AlgoTrader.Desktop           WebView2 shell (Windows). Linux build is a stub.
+src/web                          single chart + strategy sidebar
+tests/AlgoTrader.Tests           domain, engine, API
+docs/architecture.md             MultiCharts findings and the rules they imply
+```
+
+The desktop project is in the solution. On Linux it compiles and prints that the window needs Windows, so `dotnet test` does not require a Windows targeting pack.
+
+## Prerequisites
+
+- .NET SDK 10 (this repo was built with SDK 10.0.404). `global.json` rolls forward inside the 10.0 feature band. To move to a newer major, change `TargetFramework` in `Directory.Build.props` and the `sdk.version` pin together.
+- Node.js 22 for `src/web`.
+
+## Build and test
+
+```bash
+dotnet test AlgoTrader.slnx
+cd src/web && npm ci && npm run build
+```
+
+`npm run build` type-checks with `tsc` and then bundles.
+
+## Run
+
+```bash
+dotnet run --project src/AlgoTrader.Server
+cd src/web && npm run dev
+```
+
+The Vite dev server proxies `/api` and `/hubs` to `http://127.0.0.1:5188`. The sidebar lists Demo Hold (a native backtest on the 2024-10-29 TX session) plus OB, TX_SX, and TX_EKel14. Selecting one loads that series and its entry/exit markers. Below 800px the layout stacks, sends `X-AlgoTrader-Access: read-only`, and hides backtest runs. A forced read-only server is `Monitoring:ForceReadOnly` in `appsettings.json`.
+
+On Windows, `dotnet run --project src/AlgoTrader.Desktop` starts the same server inside a WebView2 window. Build `src/web` first if the window should show the bundled UI; otherwise open the Vite URL.
+
+## MultiCharts rules already in the model
+
+- `double` for prices and indicators. Stop and limit triggers are rounded to the instrument tick (TX is 1 point, point value 200 TWD).
+- `MaxEntriesPerDirection` defaults to 1.
+- `SetStopLoss` / `SetProfitTarget` protect only the bar that called them.
+- Per-stream `MaxBarsBack`, Data2 updates when its bar closes, `intrabarpersist` state, day and night sessions, calendar-day `HighD` / `LowD` / `CloseD`, and `this bar on close` before next-bar market orders.
+
+Details, including how the sample files map onto trade-list columns, are in [docs/architecture.md](docs/architecture.md).
+
+## What Phase 1 adds
+
+A PowerLanguage transpiler (`IPowerLanguageCompiler`) that emits `IStrategy` for bar-close code, Data2..DataN, custom functions, arrays, and per-bar stops and targets. Batch 2 adds intrabar order generation and DLLs. Regression input is the three real studies and their trade lists. Live Fubon order routing and Telegram delivery stay behind the ports that exist now.

@@ -1,0 +1,30 @@
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+.vs/
+artifacts/
+
+# Node
+node_modules/
+dist/
+*.local
+
+# Secrets and local config
+appsettings.*.local.json
+.env
+.env.*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# MultiCharts exports are large. Keep only the small fixtures under
+# src/AlgoTrader.Infrastructure/SampleData.
+*.xlsx
+uploads/
+
+# Logs
+*.log

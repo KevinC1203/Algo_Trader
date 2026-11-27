@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AlgoTrader.Application/AlgoTrader.Application.csproj" />
+    <Project Path="src/AlgoTrader.Desktop/AlgoTrader.Desktop.csproj" />
+    <Project Path="src/AlgoTrader.Domain/AlgoTrader.Domain.csproj" />
+    <Project Path="src/AlgoTrader.Infrastructure/AlgoTrader.Infrastructure.csproj" />
+    <Project Path="src/AlgoTrader.Server/AlgoTrader.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AlgoTrader.Tests/AlgoTrader.Tests.csproj" />
+  </Folder>
+</Solution>

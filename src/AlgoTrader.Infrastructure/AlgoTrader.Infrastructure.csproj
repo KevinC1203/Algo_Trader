@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\AlgoTrader.Application\AlgoTrader.Application.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="SampleData\*.csv" />
+    <EmbeddedResource Include="SampleData\*.json" />
+  </ItemGroup>
+
+</Project>
