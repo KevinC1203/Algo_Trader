@@ -40,8 +40,22 @@ public interface IStrategy
 
     void OnBarClose(IStrategyContext context);
 
-    /// <summary>IOG hook. Phase 0 delivers ticks for state updates only; fills stay bar-close.</summary>
+    /// <summary>IOG hook. The event engine may also submit orders from here when intrabar generation is on.</summary>
     void OnTick(IStrategyContext context, Tick tick);
+
+    /// <summary>
+    /// Unified evaluation hook. The event engine calls this for every
+    /// <see cref="StrategyEventKind"/>, including each intrabar tick when IOG is on.
+    /// </summary>
+    void OnEvaluate(IStrategyContext context, StrategyEventKind kind);
+}
+
+public enum StrategyEventKind
+{
+    BarClose,
+    Tick,
+    Timer,
+    Fill,
 }
 
 public interface IStrategyContext
@@ -134,6 +148,10 @@ public abstract class StrategyBase : IStrategy
     public abstract void OnBarClose(IStrategyContext context);
 
     public virtual void OnTick(IStrategyContext context, Tick tick)
+    {
+    }
+
+    public virtual void OnEvaluate(IStrategyContext context, StrategyEventKind kind)
     {
     }
 }

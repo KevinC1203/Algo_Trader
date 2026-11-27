@@ -73,7 +73,18 @@ public static class DependencyInjection
             services.AddSingleton<IFubonIntradaySource>(provider => provider.GetRequiredService<RepositoryFubonCandleSource>());
         }
         services.AddSingleton<IBacktestEngine, BacktestEngine>();
+        services.AddSingleton<EventBacktestEngine>();
+        services.AddSingleton<ResearchOptimizer>();
         services.AddSingleton<IParameterOptimizer, GridParameterOptimizer>();
+        var researchPath = configuration["Storage:ResearchPath"];
+        if (string.IsNullOrWhiteSpace(researchPath))
+        {
+            researchPath = Path.Combine(AppContext.BaseDirectory, "data", "research");
+        }
+
+        services.AddSingleton(new DuckDbResearchStore(researchPath));
+        services.AddSingleton<IOptimizationResultWriter>(provider => provider.GetRequiredService<DuckDbResearchStore>());
+        services.AddSingleton<ITradeListStore>(provider => provider.GetRequiredService<DuckDbResearchStore>());
         services.AddSingleton<IPortfolioReportCombiner, PortfolioReportCombiner>();
         services.AddSingleton<IPositionSynchronizer, PositionSynchronizer>();
         services.AddSingleton<IOrderExecutionService, InMemoryOrderExecutionService>();
