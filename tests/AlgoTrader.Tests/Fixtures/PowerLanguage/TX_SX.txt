@@ -1,0 +1,50 @@
+{
+strategy name:TX_SX
+TX:5min
+
+}
+{
+input:f1(0),f2(1),d1(0),d2(0),a1(0),x1(0),x2(0),x3(0);
+}
+vars:count(0),rs(0),H4(0),L4(0),ma(0),sv(0),ST(0),mkt(0),oilow(0);
+vars:BB(false),sd(false),mm(false),opp(0),C1(C);
+
+mkt =marketposition;
+
+
+
+if date<>date[1] then begin
+
+	ST = Average( L[1], 190) - 6.6 *(highd(1)- CloseD2(1));
+	c1=c[1];
+end;
+
+{f1(3),f2(16),d1(190),d2(6.6),a1(0.975),x1(0.009),x2(0.01),x3(0.25)}
+
+
+
+
+
+
+
+	if  mkt=0 and ExitsToday(d)=0 and close/highd(1)>0.975 and  time>=0945 and time<= 1300 then
+		sellshort("S2") next bar at ST stop;
+
+
+  {Short Exit}
+  If mkt < 0  then buytocover("STP") next bar at entryprice*(1 + 0.009) stop;
+
+opp=openpositionprofit;
+setprofittarget(opp+closed(1)*0.05*200);
+
+  {Trailing Stop}
+  If mkt <> mkt [1] then begin
+    oilow= 99999;
+  End;
+
+  If mkt < 0 then oilow= IFF(L < oilow, L, oilow);
+  
+  Condition1 = EntryPrice - oilow> EntryPrice * 0.01;
+  Value2 = oilow+ (EntryPrice - oilow)*0.25;
+  If Condition1 then buytocover("Trail") next bar at Value2 STOP;
+
