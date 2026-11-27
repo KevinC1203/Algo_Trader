@@ -53,6 +53,12 @@ On Windows, `dotnet run --project src/AlgoTrader.Desktop` starts the same server
 
 Details, including how the sample files map onto trade-list columns, are in [docs/architecture.md](docs/architecture.md).
 
-## What Phase 1 adds
+## Phase 1
 
-A PowerLanguage transpiler (`IPowerLanguageCompiler`) that emits `IStrategy` for bar-close code, Data2..DataN, custom functions, arrays, and per-bar stops and targets. Batch 2 adds intrabar order generation and DLLs. Regression input is the three real studies and their trade lists. Live Fubon order routing and Telegram delivery stay behind the ports that exist now.
+- SQLite bars and ticks, plus a MultiCharts CSV importer. `AggregateMinutes` builds 14-minute and 56-minute bars locally.
+- The PowerLanguage compiler (`AlgoTrader.Infrastructure.PowerLanguage`) evaluates Batch 1 studies as `IStrategy`. `CloseD2` is registered and currently aliases `CloseD`.
+- With the full exports available (`ALGOTRADER_MC_SAMPLES` or `/tmp/mc-samples`), entry matching within one bar and one tick is TX_SX 22/22, OB 34/35, TX_EKel14 39/61. CI without those files still compiles the three studies.
+- Pine Script imports go through `pine2py ir` (format `pine2py-ir` version 1). The CLI path is `Pine2Py:Command`. A missing CLI returns a diagnostic instead of parsing Pine here.
+- The chart page lists trades and win rate / drawdown when the report has them, and can import `.txt`, `.el`, and `.pine`.
+
+IOG fills, DLL calls, live Fubon order routing, and Telegram delivery are still behind the existing ports.

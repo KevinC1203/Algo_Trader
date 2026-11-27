@@ -47,7 +47,7 @@ public class SampleAndApiTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public void Catalog_exposes_native_and_multicharts_profiles()
     {
-        var catalog = new SampleStrategyCatalog(new BacktestEngine(new MultiDataSynchronizer()), new SampleMarketLibrary());
+        var catalog = new SampleStrategyCatalog(new BacktestEngine(new MultiDataSynchronizer()), new SampleMarketLibrary(), []);
         var charts = catalog.List();
         Assert.Equal(["demo-hold", "ob", "tx-sx", "tx-ekel14"], charts.Select(c => c.Id).ToArray());
 

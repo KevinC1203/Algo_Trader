@@ -1,5 +1,6 @@
 using AlgoTrader.Domain.Market;
 using AlgoTrader.Domain.Trading;
+using AlgoTrader.Domain.Backtest;
 
 namespace AlgoTrader.Application.Charts;
 
@@ -18,4 +19,7 @@ public sealed record StrategyChart(
     int? ReportedTradeCount,
     string WindowNote,
     IReadOnlyList<Bar> Bars,
-    IReadOnlyList<StrategySignal> Markers);
+    IReadOnlyList<StrategySignal> Markers,
+    IReadOnlyList<TradeRecord>? Trades = null,
+    double? WinRate = null,
+    double? MaxDrawdown = null);

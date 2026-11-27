@@ -90,6 +90,38 @@ The bar-close engine is an explicit approximation of IOG-off traditional mode. P
 
 The desktop project references the server and, on Windows, hosts it in a WinForms window with WebView2 pointed at the local URL. On Linux the same project compiles and its `Main` explains that the window is Windows-only, so `dotnet test` on the solution does not need a Windows SDK.
 
+## Phase 1
+
+### Storage
+
+`SqliteBarRepository` and `SqliteTickRecorder` share one SQLite file (`Storage:SqlitePath`, default `data/algotrader.db` under the app base directory). `MultiChartsCsvImporter` parses the `<Date>, <Time>, OHLC, Volume` export and upserts bars. The in-memory repositories remain for tests that do not want a file. `IBarAggregator.AggregateMinutes` builds 14-minute and 56-minute bars from finer bars, anchored on a clock time and labeled by the bucket end.
+
+### PowerLanguage
+
+`AlgoTrader.Infrastructure.PowerLanguage` is a Batch 1 compiler: lexer, parser, and a bar-close evaluator that implements `IStrategy`. It covers the surface used by OB, TX_SX, and TX_EKel14: `cross` / `crosses over` / `crosses below`, `d` `t` `c` `o` `h` `l`, `Average`, population `StdDev`, `Highest` / `Lowest`, `HighD` / `LowD` / `CloseD`, `KeltnerChannel`, `AvgTrueRange`, `ExitsToday`, `IFF`, `OpenPositionProfit`, `EntryPrice`, `PositionProfit`, `MaxList` / `MinList`, `once` / `abort`, arrays, per-bar `SetStopLoss` / `SetProfitTarget`, and market, stop, limit, and `this bar on close` orders. `CloseD2` is registered on `ICustomFunctionRegistry` and currently aliases `CloseD`. IOG fills and DLLs stay in batch 2. PowerBridge is not used.
+
+On the full MultiCharts exports (present locally, not committed), entry matching within one bar and one tick is:
+
+| Study | Engine round trips | MultiCharts entries | Entries matched |
+| --- | ---: | ---: | ---: |
+| TX_SX | 22 | 22 | 22 |
+| OB | 37 | 35 | 34 |
+| TX_EKel14 | 90 | 61 | 39 |
+
+TX_SX matches every published entry. OB is one entry off and has two extra round trips. TX_EKel14 still over-trades: `intrabarpersist` is stored, but IOG fills are not simulated, and the Data2 Keltner path is only the bar-close reading. The regression test locks these floors when `ALGOTRADER_MC_SAMPLES` or `/tmp/mc-samples` is available. CI without that tree still compiles the three studies and runs the language tests.
+
+### pine2py
+
+Pine Script is not parsed in this repo. `Pine2PyScriptImporter` runs `pine2py ir <file.pine> -o out.ir.json` (`Pine2Py:Command`, default `pine2py`) and adapts the JSON document.
+
+The stable boundary is format `pine2py-ir`, format version 1:
+
+```
+Module { format, format_version, version, declaration, inputs, slots, functions, body }
+```
+
+Nodes carry `"node": "Assign" | "If" | "Const" | "Load" | "Builtin" | "BinOp" | "Call" | ...`. Slots name a storage class (`local`, `global`, `persist`, `series`). Strategy orders are `Call` nodes named `strategy.entry` and `strategy.close`. The adapter currently executes that subset and turns it into `IStrategy`. If the CLI is not installed, import returns that diagnostic and does not pretend to parse Pine itself. Tests feed a fixture IR document and never require the CLI.
+
 ## Target framework
 
 Projects target `net10.0`. `global.json` asks for the 10.0 feature band and rolls forward. This environment used SDK 10.0.404. A machine with an older 10.0 SDK still builds. Moving off .NET 10 means changing `TargetFramework` in `Directory.Build.props` and the SDK pin together; the project graph does not hard-code a patch.

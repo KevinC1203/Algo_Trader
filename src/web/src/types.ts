@@ -28,9 +28,25 @@ export interface MarkerDto {
   price: number;
 }
 
+export interface TradeDto {
+  tradeNumber: number;
+  side: string;
+  entrySignal: string;
+  exitSignal: string;
+  entryTime: number;
+  exitTime: number;
+  entryPrice: number;
+  exitPrice: number;
+  quantity: number;
+  profit: number;
+}
+
 export interface StrategyDetails extends StrategySummary {
   bars: BarDto[];
   markers: MarkerDto[];
+  trades: TradeDto[];
+  winRate: number | null;
+  maxDrawdown: number | null;
 }
 
 export interface SessionInfo {

@@ -51,6 +51,8 @@ public sealed class SampleMarketLibrary
 
     public IReadOnlyDictionary<BarSeriesKey, IReadOnlyList<Bar>> Series => _merged;
 
+    public string StrategyText(string fileName) => ReadResource(fileName);
+
     public IReadOnlyList<Bar> File(string name) =>
         _files.TryGetValue(name, out var bars)
             ? bars

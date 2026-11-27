@@ -41,7 +41,10 @@ public sealed record StrategyDetails(
     int? TradeCount,
     string WindowNote,
     IReadOnlyList<BarDto> Bars,
-    IReadOnlyList<MarkerDto> Markers)
+    IReadOnlyList<MarkerDto> Markers,
+    IReadOnlyList<TradeDto> Trades,
+    double? WinRate,
+    double? MaxDrawdown)
 {
     public static StrategyDetails From(StrategyChart chart) => new(
         chart.Id,
@@ -55,8 +58,23 @@ public sealed record StrategyDetails(
         chart.ReportedTradeCount,
         chart.WindowNote,
         chart.Bars.Select(ApiMaps.Bar).ToArray(),
-        chart.Markers.Select(ApiMaps.Marker).ToArray());
+        chart.Markers.Select(ApiMaps.Marker).ToArray(),
+        (chart.Trades ?? []).Select(ApiMaps.Trade).ToArray(),
+        chart.WinRate,
+        chart.MaxDrawdown);
 }
+
+public sealed record TradeDto(
+    int TradeNumber,
+    string Side,
+    string EntrySignal,
+    string ExitSignal,
+    long EntryTime,
+    long ExitTime,
+    double EntryPrice,
+    double ExitPrice,
+    int Quantity,
+    double Profit);
 
 public sealed record BarDto(long Time, double Open, double High, double Low, double Close, double Volume);
 
@@ -83,4 +101,16 @@ public static class ApiMaps
         },
         signal.Time.ToUnixTimeSeconds(),
         signal.Price);
+
+    public static TradeDto Trade(TradeRecord trade) => new(
+        trade.TradeNumber,
+        trade.Side.ToString().ToLowerInvariant(),
+        trade.EntrySignal,
+        trade.ExitSignal,
+        trade.EntryTime.ToUnixTimeSeconds(),
+        trade.ExitTime.ToUnixTimeSeconds(),
+        trade.EntryPrice,
+        trade.ExitPrice,
+        trade.Quantity,
+        trade.Profit);
 }

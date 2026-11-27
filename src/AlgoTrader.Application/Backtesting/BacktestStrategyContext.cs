@@ -127,6 +127,24 @@ public sealed class BacktestStrategyContext : IStrategyContext
 
     public double CloseD(int daysBack) => _days.CloseD(CurrentBarIndex, daysBack);
 
+    public double OpenPositionProfit { get; set; }
+
+    public IReadOnlyList<double> ClosedProfits { get; set; } = [];
+
+    public int TodayExits { get; set; }
+
+    public double PositionProfit(int tradesAgo)
+    {
+        if (tradesAgo <= 0 || tradesAgo > ClosedProfits.Count)
+        {
+            return 0;
+        }
+
+        return ClosedProfits[^tradesAgo];
+    }
+
+    public int ExitsToday() => TodayExits;
+
     public bool InSession(SessionPhase phase) => _config.Session.IsIn(phase, ClockTime);
 
     public void Buy(string signalName, int contracts, OrderRequest request) =>

@@ -61,7 +61,8 @@ public sealed record PowerLanguageSource(string StrategyName, string Code, strin
 public sealed record PowerLanguageCompilation(
     bool Success,
     string? GeneratedStrategyName,
-    IReadOnlyList<string> Diagnostics);
+    IReadOnlyList<string> Diagnostics,
+    Func<IStrategy>? CreateStrategy = null);
 
 public sealed record PowerLanguageCapabilities(
     IReadOnlyList<string> Batch1,

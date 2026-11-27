@@ -8,6 +8,7 @@ using AlgoTrader.Domain.Backtest;
 using AlgoTrader.Domain.Market;
 using AlgoTrader.Domain.Trading;
 using AlgoTrader.Infrastructure.FubonNeo;
+using AlgoTrader.Infrastructure.PowerLanguage;
 using AlgoTrader.Infrastructure.Notifications;
 using AlgoTrader.Infrastructure.SampleData;
 using AlgoTrader.Infrastructure.Storage;
@@ -223,14 +224,15 @@ public class MarketAndResearchTests
     }
 
     [Fact]
-    public async Task PowerLanguage_compiler_does_not_emit_a_strategy()
+    public async Task PowerLanguage_compiler_emits_an_IStrategy_without_PowerBridge()
     {
-        var compiler = new PowerLanguageCompiler();
+        var compiler = new PowerLanguageCompiler(new CustomFunctionRegistry());
         Assert.Contains("Data2..DataN", compiler.Capabilities.Batch1);
         Assert.Contains("intrabar order generation", compiler.Capabilities.Batch2);
-        var result = await compiler.CompileAsync(new PowerLanguageSource("OB", "buy next bar at market;"));
-        Assert.False(result.Success);
-        Assert.Null(result.GeneratedStrategyName);
+        var result = await compiler.CompileAsync(new PowerLanguageSource("Tiny", "buy(\"LE\") next bar at market;"));
+        Assert.True(result.Success);
+        Assert.Equal("Tiny", result.GeneratedStrategyName);
+        Assert.NotNull(result.CreateStrategy);
         Assert.Contains(result.Diagnostics, line => line.Contains("PowerBridge", StringComparison.Ordinal));
         Assert.Equal(3, McGoldenStrategyCatalog.All.Count);
     }

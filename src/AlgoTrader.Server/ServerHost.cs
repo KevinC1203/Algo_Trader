@@ -70,6 +70,31 @@ public static class ServerHost
         app.MapGet("/api/strategies/{id}/signals", (string id, IStrategyCatalog catalog) =>
             Find(id, catalog, chart => Results.Ok(chart.Markers.Select(ApiMaps.Marker))));
 
+        app.MapPost("/api/strategies/import", async (HttpRequest request, IStrategyCatalog catalog) =>
+        {
+            if (!request.HasFormContentType)
+            {
+                return Results.BadRequest(new { error = "Send the study as multipart form data." });
+            }
+
+            var form = await request.ReadFormAsync();
+            var file = form.Files.GetFile("file");
+            if (file is null || file.Length == 0)
+            {
+                return Results.BadRequest(new { error = "Choose a .txt, .el, or .pine file." });
+            }
+
+            using var reader = new StreamReader(file.OpenReadStream());
+            var content = await reader.ReadToEndAsync();
+            var imported = await catalog.ImportAsync(new AlgoTrader.Application.PowerLanguage.StrategyImportRequest(file.FileName, content));
+            if (!imported.Success)
+            {
+                return Results.BadRequest(new { error = string.Join(" ", imported.Diagnostics) });
+            }
+
+            return Results.Ok(new { id = imported.StrategyId, name = imported.Name, diagnostics = imported.Diagnostics });
+        });
+
         app.MapPost("/api/backtests", async (BacktestBody body, IStrategyCatalog catalog, IHubContext<LiveHub> hub) =>
         {
             try

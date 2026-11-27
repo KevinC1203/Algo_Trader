@@ -6,6 +6,12 @@ public interface IBarAggregator
 {
     IReadOnlyList<Bar> AggregateTime(IReadOnlyList<Tick> ticks, TimeSpan interval);
 
+    /// <summary>
+    /// Builds N-minute bars (14, 56, …) from finer bars.
+    /// Buckets start at <paramref name="anchor"/> on each calendar day and are labeled by their end time.
+    /// </summary>
+    IReadOnlyList<Bar> AggregateMinutes(IReadOnlyList<Bar> bars, int minutes, TimeOnly? anchor = null);
+
     IReadOnlyList<Bar> AggregateTick(IReadOnlyList<Tick> ticks, int ticksPerBar);
 
     IReadOnlyList<Bar> AggregateVolume(IReadOnlyList<Tick> ticks, double volumeThreshold);

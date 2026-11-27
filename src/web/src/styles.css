@@ -115,10 +115,26 @@ h1 { font-size: 22px; }
   border-radius: 8px;
 }
 
-.chart-note button {
+.chart-note button, .import {
   padding: 8px 12px;
   cursor: pointer;
 }
+
+.import input { display: none; }
+
+.trades {
+  max-height: 180px;
+  overflow: auto;
+  margin-top: 8px;
+  border: 1px solid #2a3340;
+  border-radius: 8px;
+}
+
+.trades table { width: 100%; border-collapse: collapse; font-size: 12px; }
+
+.trades th, .trades td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #2a3340; }
+
+.trades th { color: #8b98a8; font-weight: 600; }
 
 .chart-note button:disabled { opacity: 0.6; cursor: progress; }
 

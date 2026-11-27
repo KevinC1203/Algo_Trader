@@ -45,6 +45,46 @@ public sealed class BarAggregator : IBarAggregator
         return buckets.Select(b => b.Build()).ToArray();
     }
 
+    public IReadOnlyList<Bar> AggregateMinutes(IReadOnlyList<Bar> bars, int minutes, TimeOnly? anchor = null)
+    {
+        ArgumentNullException.ThrowIfNull(bars);
+        if (minutes <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(minutes));
+        }
+
+        var origin = anchor ?? new TimeOnly(0, 0);
+        var groups = new List<BarBuilder>();
+        BarBuilder? current = null;
+        long? bucketKey = null;
+        foreach (var bar in bars.OrderBy(b => b.Timestamp))
+        {
+            var minuteOfDay = (bar.ClockTime.Hour * 60) + bar.ClockTime.Minute;
+            var originMinute = (origin.Hour * 60) + origin.Minute;
+            var delta = minuteOfDay - originMinute;
+            if (delta < 0)
+            {
+                delta += 24 * 60;
+            }
+
+            // Source bars are end-labeled, so a stamp exactly on a boundary closes that bucket.
+            var bucket = delta == 0 ? 0 : delta % minutes == 0 ? (delta / minutes) - 1 : delta / minutes;
+            var key = (bar.CalendarDate.DayNumber * 1000L) + bucket;
+            if (bucketKey != key)
+            {
+                var endMinute = originMinute + ((bucket + 1) * minutes);
+                var end = new DateTimeOffset(bar.Timestamp.Date.AddMinutes(endMinute), bar.Timestamp.Offset);
+                current = new BarBuilder(end);
+                groups.Add(current);
+                bucketKey = key;
+            }
+
+            current!.Absorb(bar);
+        }
+
+        return groups.Select(group => group.Build()).ToArray();
+    }
+
     public IReadOnlyList<Bar> AggregateTick(IReadOnlyList<Tick> ticks, int ticksPerBar)
     {
         if (ticksPerBar <= 0)
@@ -403,6 +443,26 @@ public sealed class BarAggregator : IBarAggregator
         public double Volume { get; private set; }
 
         private bool _started;
+
+        public void Absorb(Bar bar)
+        {
+            if (!_started)
+            {
+                Open = bar.Open;
+                High = bar.High;
+                Low = bar.Low;
+                Close = bar.Close;
+                _started = true;
+            }
+            else
+            {
+                High = Math.Max(High, bar.High);
+                Low = Math.Min(Low, bar.Low);
+                Close = bar.Close;
+            }
+
+            Volume += bar.Volume;
+        }
 
         public void Add(double price, double size)
         {

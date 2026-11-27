@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { fetchSession, fetchStrategies, fetchStrategy, rerunBacktest } from "./api";
+import { fetchSession, fetchStrategies, fetchStrategy, importStrategy, rerunBacktest } from "./api";
 import { ChartPane } from "./ChartPane";
 import type { StrategyDetails, StrategySummary } from "./types";
 
@@ -116,6 +116,24 @@ export function App() {
     [strategies, selectedId],
   );
 
+  async function onImport(file: File) {
+    if (readOnly) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const imported = await importStrategy(file, readOnly);
+      const rows = await fetchStrategies(readOnly);
+      setStrategies(rows);
+      setSelectedId(imported.id);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Import failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onRerun() {
     if (!selected || selected.engine !== "native" || readOnly) {
       return;
@@ -160,12 +178,62 @@ export function App() {
               <span>{details?.status}</span>
             </div>
             <p>{details?.windowNote}</p>
+            {details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
+            {details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
+            {!readOnly && (
+              <label className="import">
+                Import
+                <input
+                  type="file"
+                  accept=".txt,.el,.pine"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) {
+                      void onImport(file);
+                    }
+                  }}
+                />
+              </label>
+            )}
             {!readOnly && selected?.engine === "native" && (
               <button type="button" onClick={onRerun} disabled={busy}>
                 {busy ? "Running…" : "Re-run backtest"}
               </button>
             )}
           </footer>
+          {details && details.trades.length > 0 && (
+            <div className="trades">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Side</th>
+                    <th>Entry</th>
+                    <th>Exit</th>
+                    <th>Prices</th>
+                    <th>Qty</th>
+                    <th>Profit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {details.trades.map((trade) => (
+                    <tr key={trade.tradeNumber}>
+                      <td>{trade.tradeNumber}</td>
+                      <td>{trade.side}</td>
+                      <td>{trade.entrySignal}</td>
+                      <td>{trade.exitSignal}</td>
+                      <td>
+                        {trade.entryPrice} → {trade.exitPrice}
+                      </td>
+                      <td>{trade.quantity}</td>
+                      <td className={profitClass(trade.profit)}>{formatProfit(trade.profit)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </main>
         <aside className="sidebar">
           <h2>Strategies</h2>

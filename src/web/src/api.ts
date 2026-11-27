@@ -33,6 +33,21 @@ export function fetchSession(readOnly: boolean): Promise<SessionInfo> {
   return read("/api/session", readOnly);
 }
 
+export async function importStrategy(file: File, readOnly: boolean): Promise<{ id: string; name: string }> {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch("/api/strategies/import", {
+    method: "POST",
+    headers: accessHeaders(readOnly),
+    body,
+  });
+  const payload = (await response.json().catch(() => null)) as { id?: string; name?: string; error?: string } | null;
+  if (!response.ok || !payload?.id) {
+    throw new ApiError(payload?.error ?? response.statusText, response.status);
+  }
+  return { id: payload.id, name: payload.name ?? payload.id };
+}
+
 export async function rerunBacktest(id: string): Promise<void> {
   const response = await fetch("/api/backtests", {
     method: "POST",

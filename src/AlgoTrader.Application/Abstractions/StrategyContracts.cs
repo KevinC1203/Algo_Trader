@@ -91,6 +91,15 @@ public interface IStrategyContext
 
     double CloseD(int daysBack);
 
+    /// <summary>Unrealized profit of the open position, in currency. Zero when flat.</summary>
+    double OpenPositionProfit { get; }
+
+    /// <summary>Closed-trade profit. <paramref name="tradesAgo"/> 1 is the most recent exit.</summary>
+    double PositionProfit(int tradesAgo);
+
+    /// <summary>Exits already filled on the current bar's calendar day, including earlier fills on this bar.</summary>
+    int ExitsToday();
+
     bool InSession(SessionPhase phase);
 
     void Buy(string signalName, int contracts, OrderRequest request);

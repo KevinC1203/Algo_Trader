@@ -84,6 +84,11 @@ public sealed class BacktestEngine : IBacktestEngine
                 DeliverTicks(strategy, context, data, i);
             }
 
+            context.ClosedProfits = trades.Select(trade => trade.Profit).ToArray();
+            context.TodayExits = fills.Count(fill =>
+                fill.Action is OrderAction.Sell or OrderAction.BuyToCover &&
+                DateOnly.FromDateTime(fill.Time.DateTime) == bar.Primary.CalendarDate);
+            context.OpenPositionProfit = Unrealized(position, bar.Primary.Close, instrument);
             context.Phase = StrategyPhase.BarClose;
             strategy.OnBarClose(context);
 
@@ -499,6 +504,16 @@ public sealed class BacktestEngine : IBacktestEngine
 
     private static double Commission(BacktestConfig config, int quantity) =>
         config.CommissionPerContractPerSide * quantity;
+
+    private static double Unrealized(OpenPosition? position, double close, Instrument instrument)
+    {
+        if (position is null || position.Quantity == 0)
+        {
+            return 0;
+        }
+
+        return TradeMath.ProfitCurrency(position.Side, position.AveragePrice, close, position.Quantity, instrument.PointValue);
+    }
 
     private static void PublishPosition(BacktestStrategyContext context, OpenPosition? position)
     {

@@ -28,3 +28,9 @@ uploads/
 
 # Logs
 *.log
+
+# Local market database
+data/
+*.db
+*.db-shm
+*.db-wal
