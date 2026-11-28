@@ -292,22 +292,20 @@ public class Phase1DataTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public async Task Fubon_smoke_reports_sample_one_minute_bars_without_a_live_login()
     {
-        var session = new FubonNeoSession(Options.Create(new FubonNeoOptions()));
-        var login = await session.LoginAsync();
-        Assert.False(login.CredentialsPresent);
-        Assert.False(login.Authenticated);
-        Assert.Contains("Kevin", login.Detail, StringComparison.Ordinal);
+        var session = new FubonNeoSession(new InMemorySecretStore(), new FubonSdkGateway());
+        Assert.Equal(FubonLinkState.LoggedOut, session.Status.State);
+        await Assert.ThrowsAsync<ArgumentException>(() => session.LoginAsync(
+            new FubonLoginCredentials(FubonLoginMethod.Password, FubonEnvironment.Test, "A123456789", "cert.p12", "cert-pass", "", null),
+            remember: false,
+            useRememberedSecrets: false));
 
-        var live = await new FubonNeoSession(Options.Create(new FubonNeoOptions
-        {
-            Mode = "Live",
-            PersonalId = "id",
-            Password = "secret",
-            CertificatePath = "cert.p12",
-        })).LoginAsync();
-        Assert.True(live.CredentialsPresent);
-        Assert.False(live.Authenticated);
-        Assert.DoesNotContain("secret", live.Detail, StringComparison.Ordinal);
+        var unlinked = await session.LoginAsync(
+            new FubonLoginCredentials(FubonLoginMethod.Password, FubonEnvironment.Test, "A123456789", "cert.p12", "cert-pass", "secret", null),
+            remember: false,
+            useRememberedSecrets: false);
+        Assert.Equal(FubonLinkState.Error, unlinked.State);
+        Assert.Contains("SDK", unlinked.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", unlinked.Message, StringComparison.Ordinal);
 
         await Assert.ThrowsAsync<FubonAdapterUnavailableException>(() =>
             new FubonSdkCandleSource().GetIntradayCandlesAsync("TX~", new DateOnly(2024, 10, 29)));

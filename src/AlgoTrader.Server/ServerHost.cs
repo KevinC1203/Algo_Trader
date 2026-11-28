@@ -123,6 +123,7 @@ public static class ServerHost
         });
 
         ResearchEndpoints.Map(app);
+        FubonSessionEndpoints.Map(app);
         app.MapHub<LiveHub>("/hubs/live");
 
         if (dist is not null)

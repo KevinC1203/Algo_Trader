@@ -30,11 +30,26 @@ internal static class WindowsShell
         form.Load += async (_, _) =>
         {
             await web.EnsureCoreWebView2Async();
+            web.CoreWebView2.AddHostObjectToScript("algotrader", new CertificatePicker());
             web.Source = new Uri(url);
         };
 
         Application.Run(form);
         app.StopAsync().GetAwaiter().GetResult();
         return 0;
+    }
+}
+
+[System.Runtime.InteropServices.ComVisible(true)]
+public sealed class CertificatePicker
+{
+    public string PickCertificate()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Filter = "Certificate (*.pfx;*.p12)|*.pfx;*.p12|All files|*.*",
+            Title = "Fubon certificate",
+        };
+        return dialog.ShowDialog() == DialogResult.OK ? dialog.FileName : "";
     }
 }

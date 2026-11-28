@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy } from "./api";
+import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
 import { ChartPane } from "./ChartPane";
+import { LoginScreen, type FubonStatus } from "./LoginScreen";
 import { ResearchPanel } from "./ResearchPanel";
 import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
 
@@ -39,6 +40,8 @@ export function App() {
   const [error, setError] = useState<string>("");
   const [live, setLive] = useState(false);
   const [progress, setProgress] = useState("");
+  const [fubon, setFubon] = useState<FubonStatus | null>(null);
+  const [loginOpen, setLoginOpen] = useState(true);
   const connectionRef = useRef<HubConnection | null>(null);
 
   useEffect(() => {
@@ -90,6 +93,21 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
+    sessionStatus(readOnly)
+      .then((status) => {
+        if (!cancelled) {
+          setFubon(status);
+          setLoginOpen(status.state !== "Connected");
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [readOnly]);
+
+  useEffect(() => {
+    let cancelled = false;
     fetchSmoke(readOnly)
       .then((report) => {
         if (!cancelled) {
@@ -138,6 +156,11 @@ export function App() {
     connection.on("research", (payload: { completed?: number; total?: number }) => {
       if (active && payload.total) {
         setProgress(`${payload.completed ?? 0} / ${payload.total}`);
+      }
+    });
+    connection.on("fubon", (payload: FubonStatus) => {
+      if (active) {
+        setFubon(payload);
       }
     });
     connection.onclose(() => {
@@ -226,6 +249,9 @@ export function App() {
         </div>
         <div className="topbar-meta">
           <span className={live ? "pill live" : "pill"}>{live ? "Live" : "Offline"}</span>
+          <button type="button" className="pill" onClick={() => setLoginOpen(true)}>
+            {fubon?.state === "Connected" ? "Fubon connected" : fubon?.state === "Error" ? "Fubon error" : "Fubon logged out"}
+          </button>
           <span className="pill">{readOnly ? "Read-only" : "Desktop"}</span>
           {selected && !showingMarket && (
             <span className="pill">
@@ -234,7 +260,23 @@ export function App() {
           )}
         </div>
       </header>
-      {readOnly && <p className="banner">Read-only monitoring. Orders and backtest runs are disabled on this screen.</p>}
+      {loginOpen && fubon && (
+        <LoginScreen
+          status={fubon}
+          readOnly={readOnly}
+          onClose={() => setLoginOpen(false)}
+          onLogin={async (body) => {
+            const next = await sessionLogin(body, readOnly);
+            setFubon(next);
+            if (next.state === "Error" && next.message) {
+              throw new Error(next.message);
+            }
+          }}
+          onLogout={async () => setFubon(await sessionLogout(readOnly))}
+          onReconnect={async () => setFubon(await sessionReconnect(readOnly))}
+          onSelectAccount={async (account) => setFubon(await sessionAccount(account, readOnly))}
+        />
+      )}
       {error && <p className="banner error">{error}</p>}
       <div className="workspace">
         <main className="chart-panel">

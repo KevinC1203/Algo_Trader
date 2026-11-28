@@ -179,6 +179,41 @@ h1 { font-size: 22px; }
 
 .strategy-row { justify-content: space-between; }
 
+.login-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 10, 14, 0.72);
+  display: grid;
+  place-items: center;
+  z-index: 20;
+  padding: 16px;
+}
+
+.login-card {
+  width: min(520px, 100%);
+  background: #161b22;
+  border: 1px solid #2a3340;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login-card label { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+
+.login-card input, .login-card select { width: 240px; }
+
+.cert-row { display: flex; gap: 8px; }
+
+.login-state { margin: 0; font-size: 13px; }
+
+.state-Connected { color: #8ee0c5; }
+.state-Error { color: #ffb4c0; }
+.state-LoggingIn { color: #e6c07b; }
+
+.preset-row button.selected { border-color: #3d8bfd; }
+
 .research {
   margin-top: 12px;
   border: 1px solid #2a3340;

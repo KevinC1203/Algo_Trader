@@ -59,6 +59,12 @@ public static class DependencyInjection
         services.AddSingleton<ReconnectGapFiller>();
         services.AddSingleton<FubonConnectivitySmoke>();
         services.AddSingleton<IFubonSession, FubonNeoSession>();
+#if WINDOWS_SECRETS
+        services.AddSingleton<ISecretStore, WindowsSecretStore>();
+#else
+        services.AddSingleton<ISecretStore, InMemorySecretStore>();
+#endif
+        services.AddSingleton<IFubonSdkClient, FubonSdkGateway>();
         var fubon = configuration.GetSection(FubonNeoOptions.SectionName).Get<FubonNeoOptions>() ?? new FubonNeoOptions();
         var live = string.Equals(fubon.Mode, "Live", StringComparison.OrdinalIgnoreCase) && fubon.HasCredentials;
         if (live)
