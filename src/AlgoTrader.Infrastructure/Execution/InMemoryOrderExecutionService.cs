@@ -37,6 +37,23 @@ public sealed class InMemoryOrderExecutionService : IOrderExecutionService
         return Task.CompletedTask;
     }
 
+    public Task<OrderTicket> AmendAsync(string orderId, Order order, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(order);
+        lock (_gate)
+        {
+            if (!_open.ContainsKey(orderId))
+            {
+                throw new KeyNotFoundException($"Order '{orderId}' is not open.");
+            }
+
+            var ticket = new OrderTicket(orderId, order, DateTimeOffset.UtcNow);
+            _open[orderId] = ticket;
+            return Task.FromResult(ticket);
+        }
+    }
+
     public IReadOnlyList<OrderTicket> OpenOrders
     {
         get
