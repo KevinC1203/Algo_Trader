@@ -80,13 +80,14 @@ internal sealed class AssignStmt(string name, ElExpr? index, ElExpr value) : ElS
     public ElExpr Value { get; } = value;
 }
 
-internal sealed class VarDeclStmt(string name, ElExpr initial, bool intrabarPersist, bool isArray, ElExpr? length) : ElStmt
+internal sealed class VarDeclStmt(string name, ElExpr initial, bool intrabarPersist, bool isArray, ElExpr? length, bool isInput = false) : ElStmt
 {
     public string Name { get; } = name;
     public ElExpr Initial { get; } = initial;
     public bool IntrabarPersist { get; } = intrabarPersist;
     public bool IsArray { get; } = isArray;
     public ElExpr? Length { get; } = length;
+    public bool IsInput { get; } = isInput;
 }
 
 internal sealed class OnceStmt(int id, ElStmt body) : ElStmt

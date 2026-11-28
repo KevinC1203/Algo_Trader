@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy, rerunBacktest } from "./api";
+import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy } from "./api";
 import { ChartPane } from "./ChartPane";
-import type { BarDto, StrategyDetails, StrategySummary } from "./types";
+import { ResearchPanel } from "./ResearchPanel";
+import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
 
 const narrowQuery = "(max-width: 800px)";
 
@@ -37,7 +38,7 @@ export function App() {
   const [smoke, setSmoke] = useState("");
   const [error, setError] = useState<string>("");
   const [live, setLive] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const connectionRef = useRef<HubConnection | null>(null);
 
   useEffect(() => {
@@ -134,6 +135,11 @@ export function App() {
         setLive(true);
       }
     });
+    connection.on("research", (payload: { completed?: number; total?: number }) => {
+      if (active && payload.total) {
+        setProgress(`${payload.completed ?? 0} / ${payload.total}`);
+      }
+    });
     connection.onclose(() => {
       if (active) {
         setLive(false);
@@ -182,7 +188,6 @@ export function App() {
     if (readOnly) {
       return;
     }
-    setBusy(true);
     setError("");
     try {
       const imported = await importStrategy(file, readOnly);
@@ -192,25 +197,24 @@ export function App() {
       setMode("strategy");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Import failed.");
-    } finally {
-      setBusy(false);
     }
   }
 
-  async function onRerun() {
-    if (!selected || selected.engine !== "native" || readOnly) {
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await rerunBacktest(selected.id);
-      setDetails(await fetchStrategy(selected.id, readOnly));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Backtest failed.");
-    } finally {
-      setBusy(false);
-    }
+  function applyBacktest(result: BacktestResult) {
+    setDetails((current) =>
+      current
+        ? {
+            ...current,
+            netProfit: result.netProfit,
+            tradeCount: result.trades,
+            maxDrawdown: result.maxDrawdown,
+            winRate: result.winRate,
+            markers: result.markers,
+            trades: result.tradeList,
+          }
+        : current,
+    );
+    setMode("strategy");
   }
 
   return (
@@ -269,12 +273,16 @@ export function App() {
                 />
               </label>
             )}
-            {!showingMarket && !readOnly && selected?.engine === "native" && (
-              <button type="button" onClick={onRerun} disabled={busy}>
-                {busy ? "Running…" : "Re-run backtest"}
-              </button>
-            )}
           </footer>
+          {!showingMarket && selected && (
+            <ResearchPanel
+              strategyId={selected.id}
+              readOnly={readOnly}
+              onApplied={applyBacktest}
+              onProgress={setProgress}
+            />
+          )}
+          {progress && <p className="research-message">{progress}</p>}
           {!showingMarket && details && details.trades.length > 0 && (
             <div className="trades">
               <table>

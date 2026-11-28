@@ -13,6 +13,7 @@ public sealed class InterpretedPowerLanguageStrategy : StrategyBase
 {
     private readonly ElProgram _program;
     private readonly ICustomFunctionRegistry _functions;
+    private readonly IReadOnlyDictionary<string, double> _inputs;
     private readonly Dictionary<string, SeriesSlot> _slots = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<int> _once = [];
     private readonly Dictionary<(int Stream, int Length, int Count), double> _atr = [];
@@ -21,16 +22,26 @@ public sealed class InterpretedPowerLanguageStrategy : StrategyBase
     private int _stream = 1;
     private bool _aborted;
 
-    internal InterpretedPowerLanguageStrategy(string name, ElProgram program, ICustomFunctionRegistry functions)
+    internal InterpretedPowerLanguageStrategy(
+        string name,
+        ElProgram program,
+        ICustomFunctionRegistry functions,
+        IReadOnlyDictionary<string, double>? inputs = null)
     {
         Name = name;
         _program = program;
         _functions = functions;
+        _inputs = inputs ?? new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
     }
 
     public override string Name { get; }
 
     public override string Description => "PowerLanguage study evaluated bar by bar.";
+
+    public override IReadOnlyList<StrategyParameter> Parameters =>
+        PowerLanguageInputs.Read(_program)
+            .Select(input => _inputs.TryGetValue(input.Name, out var value) ? input with { Value = value } : input)
+            .ToArray();
 
     public override int MaxBarsBack(int dataStream) => 0;
 
@@ -121,7 +132,9 @@ public sealed class InterpretedPowerLanguageStrategy : StrategyBase
                     slot.Declared = true;
                     slot.IntrabarPersist = decl.IntrabarPersist;
                     slot.IsArray = decl.IsArray;
-                    var initial = Eval(decl.Initial);
+                    var initial = decl.IsInput && _inputs.TryGetValue(decl.Name, out var overridden)
+                        ? overridden
+                        : Eval(decl.Initial);
                     if (decl.IsArray)
                     {
                         var length = Math.Max(1, (int)Eval(decl.Length!));
@@ -130,12 +143,12 @@ public sealed class InterpretedPowerLanguageStrategy : StrategyBase
                     }
                     else
                     {
-                    slot.Initial = initial;
-                    slot.Current = initial;
+                        slot.Initial = initial;
+                        slot.Current = initial;
+                    }
                 }
-            }
 
-            break;
+                break;
             case OnceStmt once:
                 if (_once.Add(once.Id))
                 {

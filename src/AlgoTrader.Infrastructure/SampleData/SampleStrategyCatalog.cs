@@ -14,9 +14,10 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
     private readonly IBacktestEngine _engine;
     private readonly SampleMarketLibrary _library;
     private readonly IReadOnlyList<IStrategyImporter> _importers;
-    private readonly IReadOnlyList<StrategyChart> _charts;
+    private readonly List<StrategyChart> _charts;
     private readonly List<StrategyChart> _imported = [];
-    private readonly Dictionary<string, Func<IStrategy>> _importedFactories = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Func<IReadOnlyDictionary<string, double>, IStrategy>> _importedFactories = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IReadOnlyList<StrategyParameter>> _importedInputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
 
     public SampleStrategyCatalog(IBacktestEngine engine, SampleMarketLibrary library, IEnumerable<IStrategyImporter> importers)
@@ -24,7 +25,7 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
         _engine = engine;
         _library = library;
         _importers = importers.ToArray();
-        _charts = Build();
+        _charts = Build().ToList();
     }
 
     public IReadOnlyList<StrategyChart> List()
@@ -44,24 +45,70 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
         }
     }
 
-    public BacktestReport RerunNative(string id)
+    public bool CanRun(string id) =>
+        id.Equals("demo-hold", StringComparison.OrdinalIgnoreCase) || HasFactory(id);
+
+    public IReadOnlyList<StrategyParameter> Inputs(string id)
     {
         if (id.Equals("demo-hold", StringComparison.OrdinalIgnoreCase))
         {
-            return RunDemo();
+            return new DemoHoldStrategy().Parameters;
+        }
+
+        lock (_gate)
+        {
+            if (_importedInputs.TryGetValue(id, out var inputs))
+            {
+                return inputs;
+            }
+        }
+
+        if (CanRun(id))
+        {
+            return [];
+        }
+
+        throw new InvalidOperationException($"'{id}' is a saved MultiCharts profile and has no runnable inputs.");
+    }
+
+    public BacktestReport Run(string id, BacktestConfig config, IReadOnlyDictionary<string, double>? inputs = null)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        config.EnsureValid();
+        var values = inputs ?? new Dictionary<string, double>();
+        var report = _engine.Run(CreateFactory(id)(values), LoadSeries(id), config);
+        ReplaceChart(id, report);
+        return report;
+    }
+
+    public Func<IReadOnlyDictionary<string, double>, IStrategy> CreateFactory(string id)
+    {
+        if (id.Equals("demo-hold", StringComparison.OrdinalIgnoreCase))
+        {
+            return values => new DemoHoldStrategy(
+                values.TryGetValue("exitBar", out var exit) ? exit : 12,
+                values.TryGetValue("contracts", out var contracts) ? contracts : 1);
         }
 
         lock (_gate)
         {
             if (_importedFactories.TryGetValue(id, out var create))
             {
-                return _engine.Run(create(), DemoData(), new BacktestConfig());
+                return create;
             }
         }
 
         throw new InvalidOperationException(
             $"'{id}' is shown from the MultiCharts trade list. Import a .txt, .el, or .pine study to re-run it on the sample session.");
     }
+
+    public MultiDataSeries LoadSeries(string id)
+    {
+        _ = id;
+        return DemoData();
+    }
+
+    public BacktestReport RerunNative(string id) => Run(id, new BacktestConfig());
 
     public async Task<StrategyImportResult> ImportAsync(StrategyImportRequest request, CancellationToken cancellationToken = default)
     {
@@ -77,12 +124,13 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             return imported;
         }
 
-        var chart = RunImported(imported.StrategyId, imported.Name ?? imported.StrategyId, imported.CreateStrategy);
+        var chart = RunImported(imported.StrategyId, imported.Name ?? imported.StrategyId, imported.CreateStrategy, imported.CreateWithInputs);
         lock (_gate)
         {
             _imported.RemoveAll(existing => existing.Id.Equals(chart.Id, StringComparison.OrdinalIgnoreCase));
             _imported.Add(chart);
-            _importedFactories[chart.Id] = imported.CreateStrategy;
+            _importedFactories[chart.Id] = imported.CreateWithInputs ?? (_ => imported.CreateStrategy());
+            _importedInputs[chart.Id] = (imported.CreateWithInputs?.Invoke(new Dictionary<string, double>()) ?? imported.CreateStrategy()).Parameters;
         }
 
         return imported;
@@ -137,10 +185,10 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             Pair(_library.TradeLegs.Where(leg => leg.Strategy.Equals(profile.Name, StringComparison.OrdinalIgnoreCase)).ToArray()));
     }
 
-    private StrategyChart RunImported(string id, string name, Func<IStrategy> create)
+    private StrategyChart RunImported(string id, string name, Func<IStrategy> create, Func<IReadOnlyDictionary<string, double>, IStrategy>? withInputs)
     {
         var bars = _library.File("tx-5min-20241029.csv");
-        var report = _engine.Run(create(), DemoData(), new BacktestConfig());
+        var report = _engine.Run((withInputs ?? (_ => create()))(new Dictionary<string, double>()), DemoData(), new BacktestConfig());
         return new StrategyChart(
             id,
             name,
@@ -166,6 +214,50 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
         [
             new DataStream(1, Instrument.TaiwanIndexFutures, Timeframe.Minutes(5), bars, MaxBarsBack: 1),
         ]);
+    }
+
+    private bool HasFactory(string id)
+    {
+        lock (_gate)
+        {
+            return _importedFactories.ContainsKey(id);
+        }
+    }
+
+    private void ReplaceChart(string id, BacktestReport report)
+    {
+        lock (_gate)
+        {
+            var index = _charts.FindIndex(chart => chart.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            if (index >= 0)
+            {
+                var chart = _charts[index];
+                _charts[index] = chart with
+                {
+                    ReportedNetProfit = report.NetProfit,
+                    ReportedTradeCount = report.TradeCount,
+                    Markers = report.Signals,
+                    Trades = report.Trades,
+                    WinRate = report.WinRate,
+                    MaxDrawdown = report.MaxDrawdown,
+                };
+            }
+
+            index = _imported.FindIndex(chart => chart.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            if (index >= 0)
+            {
+                var chart = _imported[index];
+                _imported[index] = chart with
+                {
+                    ReportedNetProfit = report.NetProfit,
+                    ReportedTradeCount = report.TradeCount,
+                    Markers = report.Signals,
+                    Trades = report.Trades,
+                    WinRate = report.WinRate,
+                    MaxDrawdown = report.MaxDrawdown,
+                };
+            }
+        }
     }
 
     private BacktestReport RunDemo() => _engine.Run(new DemoHoldStrategy(), DemoData(), new BacktestConfig());

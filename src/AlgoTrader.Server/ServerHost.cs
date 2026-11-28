@@ -122,36 +122,7 @@ public static class ServerHost
             return Results.Ok(new { id = imported.StrategyId, name = imported.Name, diagnostics = imported.Diagnostics });
         });
 
-        app.MapPost("/api/backtests", async (BacktestBody body, IStrategyCatalog catalog, IHubContext<LiveHub> hub) =>
-        {
-            try
-            {
-                var report = catalog.RerunNative(body.StrategyId);
-                var chart = catalog.Get(body.StrategyId);
-                await hub.Clients.Group(chart.Id).SendAsync("backtest", new
-                {
-                    strategyId = chart.Id,
-                    netProfit = report.NetProfit,
-                    trades = report.TradeCount,
-                });
-                return Results.Ok(new
-                {
-                    strategyId = chart.Id,
-                    netProfit = report.NetProfit,
-                    trades = report.TradeCount,
-                    markers = report.Signals.Select(ApiMaps.Marker),
-                });
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return Results.NotFound(new { error = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Results.Conflict(new { error = ex.Message });
-            }
-        });
-
+        ResearchEndpoints.Map(app);
         app.MapHub<LiveHub>("/hubs/live");
 
         if (dist is not null)
@@ -215,5 +186,3 @@ public static class ServerHost
         return File.Exists(Path.Combine(wwwroot, "index.html")) ? wwwroot : null;
     }
 }
-
-public sealed record BacktestBody(string StrategyId);

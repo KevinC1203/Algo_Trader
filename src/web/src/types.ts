@@ -65,3 +65,70 @@ export interface SmokeInfo {
   marketState: string;
   oneMinuteBars: number;
 }
+
+export interface StrategyInput {
+  name: string;
+  value: number;
+  min: number | null;
+  max: number | null;
+  step: number | null;
+}
+
+export interface StrategyInputs {
+  runnable: boolean;
+  inputs: StrategyInput[];
+}
+
+export interface StudySettings {
+  commissionPerSide: number;
+  transactionTaxRate: number;
+  slippagePoints: number;
+  initialCapital: number;
+  intrabarOrderGeneration: boolean;
+  maxEntriesPerDirection: number;
+  session: string;
+}
+
+export interface InputSpec {
+  name: string;
+  mode: "fixed" | "range";
+  value: number | null;
+  start: number | null;
+  end: number | null;
+  step: number | null;
+}
+
+export interface TrialRow {
+  parameters: Record<string, number>;
+  netProfit: number;
+  maxDrawdown: number;
+  score: number;
+  tradeCount: number;
+}
+
+export interface ResearchResult {
+  combinations: number;
+  elapsedMs: number;
+  objective: string;
+  best: TrialRow | null;
+  trials: TrialRow[];
+  heatmap: { x: string | null; y: string | null; cells: { x: number; y: number; score: number }[] };
+  walkForward: {
+    efficiency: number | null;
+    consistency: number | null;
+    windows: { index: number; inSampleNet: number; outSampleNet: number; parameters: Record<string, number> }[];
+    equity: { time: number; equity: number }[];
+  };
+  monteCarlo: { paths: number; medianDrawdown: number; percentile5: number; percentile95: number } | null;
+  stress: { name: string; netProfit: number; extraCost: number }[];
+}
+
+export interface BacktestResult {
+  strategyId: string;
+  netProfit: number;
+  maxDrawdown: number;
+  winRate: number;
+  trades: number;
+  tradeList: TradeDto[];
+  markers: MarkerDto[];
+}

@@ -9,7 +9,8 @@ public sealed record StrategyImportResult(
     string? StrategyId,
     string? Name,
     IReadOnlyList<string> Diagnostics,
-    Func<IStrategy>? CreateStrategy)
+    Func<IStrategy>? CreateStrategy,
+    Func<IReadOnlyDictionary<string, double>, IStrategy>? CreateWithInputs = null)
 {
     public static StrategyImportResult Failed(IReadOnlyList<string> diagnostics) =>
         new(false, null, null, diagnostics, null);
