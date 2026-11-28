@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchRunnerStatus, fetchStreamStatus, startRunner, startStream, stopRunner, stopStream } from "./api";
+import {
+  fetchLiveTradingStatus,
+  fetchRunnerStatus,
+  fetchStreamStatus,
+  startRunner,
+  startStream,
+  stopRunner,
+  stopStream,
+} from "./api";
 
 type Props = {
   strategyId: string;
@@ -10,16 +18,26 @@ type Props = {
 export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
   const [stream, setStream] = useState("idle");
   const [runner, setRunner] = useState("stopped");
+  const [trading, setTrading] = useState("disarmed");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   const refresh = useCallback(async () => {
-    const [streamStatus, runnerStatus] = await Promise.all([fetchStreamStatus(false), fetchRunnerStatus(false)]);
+    const [streamStatus, runnerStatus, tradeStatus] = await Promise.all([
+      fetchStreamStatus(false),
+      fetchRunnerStatus(false),
+      fetchLiveTradingStatus(false),
+    ]);
     setStream(streamStatus.running ? `${streamStatus.source}` : "idle");
     setRunner(
       runnerStatus.running
         ? `${runnerStatus.strategyId} bars=${runnerStatus.barsEvaluated} ticks=${runnerStatus.ticksEvaluated}`
         : "stopped",
+    );
+    setTrading(
+      tradeStatus.armed
+        ? `armed ${tradeStatus.working.length} working P/L ${tradeStatus.dailyProfitCurrency.toFixed(0)}`
+        : "disarmed",
     );
   }, []);
 
@@ -93,6 +111,10 @@ export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
         <div>
           <span className="muted">Strategy runner</span>
           <strong>{runner}</strong>
+        </div>
+        <div>
+          <span className="muted">Trading coordinator</span>
+          <strong>{trading}</strong>
         </div>
       </div>
       {!readOnly && (

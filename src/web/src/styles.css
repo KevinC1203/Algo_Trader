@@ -205,7 +205,7 @@ h2, h3 { font-size: 14px; color: var(--muted); }
 .combo-count { margin: 0 0 var(--space-2); color: var(--up); }
 .research-message { color: var(--text); font-size: var(--text-md); }
 .live-runtime-panel { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.live-runtime-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0; }
+.live-runtime-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); margin: var(--space-2) 0; }
 .live-runtime-grid strong { display: block; margin-top: 4px; }
 .live-runtime-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .research-results { margin-top: var(--space-3); overflow: auto; }

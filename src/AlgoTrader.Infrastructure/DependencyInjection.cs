@@ -18,6 +18,7 @@ using AlgoTrader.Infrastructure.SampleData;
 using AlgoTrader.Infrastructure.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace AlgoTrader.Infrastructure;
 
@@ -109,9 +110,16 @@ public static class DependencyInjection
         services.AddSingleton<LiveStrategyRunner>();
         services.AddSingleton<ILiveStrategyRunner>(provider => provider.GetRequiredService<LiveStrategyRunner>());
         services.AddSingleton<IBrokerPositionSource, NullBrokerPositionSource>();
+        services.Configure<TelegramOptions>(configuration.GetSection(TelegramOptions.SectionName));
+        services.AddHttpClient(TelegramNotificationService.HttpClientName);
         services.AddSingleton<LoggingNotificationService>();
-        services.AddSingleton<TelegramNotificationService>();
+        services.AddSingleton<TelegramNotificationService>(provider =>
+            new TelegramNotificationService(
+                provider.GetRequiredService<IHttpClientFactory>(),
+                provider.GetRequiredService<IOptions<TelegramOptions>>().Value));
         services.AddSingleton<INotificationService, CompositeNotificationService>();
+        services.AddSingleton<PaperFillSimulator>();
+        services.AddSingleton<IPaperFillSimulator>(provider => provider.GetRequiredService<PaperFillSimulator>());
         services.AddSingleton<ICustomFunctionRegistry, CustomFunctionRegistry>();
         services.AddSingleton<IPowerLanguageCompiler, PowerLanguageCompiler>();
         services.AddSingleton<Pine2PyScriptImporter>();

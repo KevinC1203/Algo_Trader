@@ -75,4 +75,29 @@ public sealed class InMemoryOrderExecutionService : IOrderExecutionService
             }
         }
     }
+
+    public bool TryFill(string orderId, double price, DateTimeOffset time, out Fill fill)
+    {
+        fill = null!;
+        lock (_gate)
+        {
+            if (!_open.TryGetValue(orderId, out var ticket))
+            {
+                return false;
+            }
+
+            _open.Remove(orderId);
+            fill = new Fill(
+                orderId,
+                ticket.Order.SignalName,
+                ticket.Order.Action,
+                time,
+                price,
+                ticket.Order.Quantity,
+                0,
+                0);
+            _fills.Add(fill);
+            return true;
+        }
+    }
 }

@@ -46,6 +46,10 @@ IOG walks archived ticks. With no ticks it walks a one-minute OHLC path (up bar:
 
 The original `BacktestEngine` remains the bar-close path locked by the PowerLanguage studies. Do not point that engine at the Fubon SDK.
 
+## Phase 5 broker bridge
+
+`PaperFillSimulator` touches `InMemoryOrderExecutionService` open tickets on each trade print and raises `BrokerExecutionEvent` rows through `PaperFillBridgeService` into `ILiveTradingCoordinator`. `Telegram:Enabled` plus bot token and chat id turns on Bot API HTTP send via `IHttpClientFactory` (off by default in appsettings).
+
 ## Phase 4 live runtime
 
 `LiveMarketStreamService` replays sample ticks (OHLC magnifier path) or reflects into the Fubon websocket when the SDK is linked. Ticks are stored in `ITickRecorder`; `LiveMinuteBarBuilder` closes one-minute buckets on the TAIFEX session grid. `LiveStrategyRunner` evaluates catalog strategies on bar close and optional IOG ticks, then forwards `DesiredOrder` rows to `ILiveTradingCoordinator`. REST: `/api/live/stream/*`, `/api/live/runner/*`. SignalR emits `market-event`, `market`, and `runner`.

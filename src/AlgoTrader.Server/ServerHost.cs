@@ -24,6 +24,7 @@ public static class ServerHost
         builder.Services.AddSignalR();
         builder.Services.AddHostedService<HeartbeatService>();
         builder.Services.AddHostedService<LiveStreamBroadcastService>();
+        builder.Services.AddHostedService<PaperFillBridgeService>();
         builder.Services.AddCors(options =>
         {
             options.AddDefaultPolicy(policy =>
