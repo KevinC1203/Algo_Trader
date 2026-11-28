@@ -169,6 +169,63 @@ export async function runResearch(
   return body;
 }
 
+export type StreamStatus = { running: boolean; symbol?: string; source: string; ticksEmitted: number };
+
+export type RunnerStatus = {
+  running: boolean;
+  strategyId?: string;
+  barsEvaluated: number;
+  ticksEvaluated: number;
+};
+
+export function fetchStreamStatus(readOnly: boolean): Promise<StreamStatus> {
+  return read("/api/live/stream/status", readOnly);
+}
+
+export function fetchRunnerStatus(readOnly: boolean): Promise<RunnerStatus> {
+  return read("/api/live/runner/status", readOnly);
+}
+
+export async function startStream(symbol: string, replaySampleTicks: boolean): Promise<StreamStatus> {
+  const response = await fetch("/api/live/stream/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol, replaySampleTicks }),
+  });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as StreamStatus;
+}
+
+export async function stopStream(): Promise<StreamStatus> {
+  const response = await fetch("/api/live/stream/stop", { method: "POST" });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as StreamStatus;
+}
+
+export async function startRunner(strategyId: string, symbol: string, intrabarOrderGeneration: boolean): Promise<RunnerStatus> {
+  const response = await fetch("/api/live/runner/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ strategyId, symbol, intrabarOrderGeneration, inputs: null }),
+  });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as RunnerStatus;
+}
+
+export async function stopRunner(): Promise<RunnerStatus> {
+  const response = await fetch("/api/live/runner/stop", { method: "POST" });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as RunnerStatus;
+}
+
 export function countCombinations(inputs: InputSpec[]): number {
   return inputs.reduce((product, input) => {
     if (input.mode === "fixed") {

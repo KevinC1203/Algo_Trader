@@ -3,6 +3,7 @@ import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@micros
 import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
 import { ChartPane, type ChartThemeName } from "./ChartPane";
 import { LoginScreen, type FubonStatus } from "./LoginScreen";
+import { LiveRuntimePanel } from "./LiveRuntimePanel";
 import { ResearchPanel } from "./ResearchPanel";
 import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
 
@@ -326,12 +327,15 @@ export function App() {
             )}
           </footer>
           {!showingMarket && selected && (
-            <ResearchPanel
-              strategyId={selected.id}
-              readOnly={readOnly}
-              onApplied={applyBacktest}
-              onProgress={setProgress}
-            />
+            <>
+              <ResearchPanel
+                strategyId={selected.id}
+                readOnly={readOnly}
+                onApplied={applyBacktest}
+                onProgress={setProgress}
+              />
+              <LiveRuntimePanel strategyId={selected.id} symbol="TX~" readOnly={readOnly} />
+            </>
           )}
           {progress && <p className="research-message">{progress}</p>}
           {!showingMarket && details && details.trades.length > 0 && (
