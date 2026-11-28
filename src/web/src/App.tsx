@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
 import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
-import { ChartPane } from "./ChartPane";
+import { ChartPane, type ChartThemeName } from "./ChartPane";
 import { LoginScreen, type FubonStatus } from "./LoginScreen";
 import { ResearchPanel } from "./ResearchPanel";
 import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
@@ -42,6 +42,7 @@ export function App() {
   const [progress, setProgress] = useState("");
   const [fubon, setFubon] = useState<FubonStatus | null>(null);
   const [loginOpen, setLoginOpen] = useState(true);
+  const [theme, setTheme] = useState<ChartThemeName>(() => (localStorage.getItem("algotrader.theme") === "light" ? "light" : "dark"));
   const connectionRef = useRef<HubConnection | null>(null);
 
   useEffect(() => {
@@ -50,6 +51,11 @@ export function App() {
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("algotrader.theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -252,6 +258,9 @@ export function App() {
           <button type="button" className="pill" onClick={() => setLoginOpen(true)}>
             {fubon?.state === "Connected" ? "Fubon connected" : fubon?.state === "Error" ? "Fubon error" : "Fubon logged out"}
           </button>
+          <button type="button" className="pill" aria-label="Chart theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+            {theme === "dark" ? "Dark" : "Light"}
+          </button>
           <span className="pill">{readOnly ? "Read-only" : "Desktop"}</span>
           {selected && !showingMarket && (
             <span className="pill">
@@ -281,7 +290,7 @@ export function App() {
       <div className="workspace">
         <main className="chart-panel">
           {chartBars.length > 0 || showingMarket ? (
-            <ChartPane bars={chartBars} markers={chartMarkers} />
+            <ChartPane bars={chartBars} markers={chartMarkers} theme={theme} />
           ) : (
             <div className="chart-host empty">Loading chart…</div>
           )}
