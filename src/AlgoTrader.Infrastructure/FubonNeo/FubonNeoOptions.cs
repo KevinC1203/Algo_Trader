@@ -16,6 +16,12 @@ public sealed class FubonNeoOptions
 
     public string? CertificatePath { get; set; }
 
+    /// <summary>
+    /// Optional absolute path to FubonNeo.dll when not using a PackageReference.
+    /// Overrides <c>ALGOTRADER_FUBON_SDK_DLL</c> only when set.
+    /// </summary>
+    public string? SdkAssemblyPath { get; set; }
+
     public bool HasCredentials =>
         !string.IsNullOrWhiteSpace(PersonalId)
         && !string.IsNullOrWhiteSpace(Password)

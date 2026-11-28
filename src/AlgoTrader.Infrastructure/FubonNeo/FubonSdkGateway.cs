@@ -1,9 +1,8 @@
 using System.Reflection;
 using AlgoTrader.Application.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace AlgoTrader.Infrastructure.FubonNeo;
-
-public sealed record FubonSdkLoginOutcome(bool Linked, bool Success, string? Message, IReadOnlyList<FubonTradingAccount> Accounts);
 
 /// <summary>
 /// The only place that talks to <c>FubonNeo.Sdk</c>. The package is loaded by reflection
@@ -12,37 +11,45 @@ public sealed record FubonSdkLoginOutcome(bool Linked, bool Success, string? Mes
 /// Production uses <c>new FubonSDK()</c>. The test environment uses
 /// <c>new FubonSDK(30, 3, "wss://neoapitest.fbs.com.tw/TASP/XCPXWS")</c>.
 /// </summary>
-public interface IFubonSdkClient
-{
-    bool IsLinked { get; }
-
-    FubonSdkLoginOutcome Login(FubonLoginCredentials credentials);
-
-    void Logout();
-}
-
 public sealed class FubonSdkGateway : IFubonSdkClient
 {
     public const string TestSocket = "wss://neoapitest.fbs.com.tw/TASP/XCPXWS";
 
+    private readonly FubonNeoOptions _options;
+    private readonly Type? _sdkType;
     private object? _sdk;
 
-    public bool IsLinked => SdkType() is not null;
+    public FubonSdkGateway(IOptions<FubonNeoOptions> options)
+    {
+        _options = options.Value;
+        _sdkType = FubonSdkLoader.ResolveSdkType(_options.SdkAssemblyPath);
+        LinkDetail = _sdkType is null
+            ? "Fubon SDK (FubonNeo) assembly not found. Install the 2.5.0 nupkg or set FubonNeo:SdkAssemblyPath."
+            : $"Fubon SDK linked: {_sdkType.Assembly.GetName().Name}.";
+    }
+
+    public FubonSdkGateway()
+        : this(Options.Create(new FubonNeoOptions()))
+    {
+    }
+
+    public bool IsLinked => _sdkType is not null;
+
+    public string? LinkDetail { get; }
 
     public FubonSdkLoginOutcome Login(FubonLoginCredentials credentials)
     {
-        var type = SdkType();
-        if (type is null)
+        if (_sdkType is null)
         {
-            return new FubonSdkLoginOutcome(false, false, "Fubon SDK is not linked. Login was not sent.", []);
+            return new FubonSdkLoginOutcome(false, false, LinkDetail, []);
         }
 
         _sdk = credentials.Environment == FubonEnvironment.Test
-            ? Activator.CreateInstance(type, 30, 3, TestSocket)
-            : Activator.CreateInstance(type);
+            ? Activator.CreateInstance(_sdkType, 30, 3, TestSocket)
+            : Activator.CreateInstance(_sdkType);
         var methodName = credentials.Method == FubonLoginMethod.ApiKey ? "ApikeyLogin" : "Login";
         var secret = credentials.Method == FubonLoginMethod.ApiKey ? credentials.ApiKey : credentials.Password;
-        var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance);
+        var method = _sdkType.GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance);
         if (method is null || _sdk is null)
         {
             return new FubonSdkLoginOutcome(true, false, $"Fubon SDK has no {methodName} method.", []);
@@ -57,6 +64,11 @@ public sealed class FubonSdkGateway : IFubonSdkClient
         var success = ReadBool(result, "is_success", "IsSuccess");
         var message = ReadString(result, "message", "Message");
         var data = ReadObject(result, "data", "Data");
+        if (success)
+        {
+            TryInitRealtime(_sdk);
+        }
+
         return new FubonSdkLoginOutcome(true, success, message, ReadAccounts(data));
     }
 
@@ -73,7 +85,12 @@ public sealed class FubonSdkGateway : IFubonSdkClient
         _sdk = null;
     }
 
-    private static Type? SdkType() => Type.GetType("FubonNeo.Sdk.FubonSDK, FubonNeo");
+    private static void TryInitRealtime(object sdk)
+    {
+        var method = sdk.GetType().GetMethod("InitRealtime", BindingFlags.Public | BindingFlags.Instance)
+            ?? sdk.GetType().GetMethod("initRealtime", BindingFlags.Public | BindingFlags.Instance);
+        method?.Invoke(sdk, null);
+    }
 
     private static IReadOnlyList<FubonTradingAccount> ReadAccounts(object? data)
     {

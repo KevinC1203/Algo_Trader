@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copy to nuget.config after downloading FubonNeo.2.5.0.nupkg from https://www.fbs.com.tw/TradeAPI/docs/download/download-sdk.txt -->
+<configuration>
+  <packageSources>
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="fubon-local" value="./packages/fubon" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+    <packageSource key="fubon-local">
+      <package pattern="FubonNeo*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>

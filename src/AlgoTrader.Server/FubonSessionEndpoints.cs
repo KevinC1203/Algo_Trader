@@ -36,6 +36,9 @@ public static class FubonSessionEndpoints
     {
         app.MapGet("/api/session/status", (IFubonSession session) => Results.Ok(PublicStatus(session.Status)));
 
+        app.MapGet("/api/session/sdk", (IFubonSdkClient sdk) =>
+            Results.Ok(new { linked = sdk.IsLinked, detail = sdk.LinkDetail }));
+
         app.MapPost("/api/session/login", async (FubonLoginDto body, IFubonSession session, IHubContext<LiveHub> hub) =>
         {
             try

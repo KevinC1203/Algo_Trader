@@ -1,5 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- Local only: copy FubonNeo.2.5.0.nupkg to packages/fubon, use nuget.config.example, then:
+  <ItemGroup>
+    <PackageReference Include="FubonNeo" Version="2.5.0" />
+  </ItemGroup>
+  -->
+
   <ItemGroup>
     <ProjectReference Include="..\AlgoTrader.Application\AlgoTrader.Application.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
