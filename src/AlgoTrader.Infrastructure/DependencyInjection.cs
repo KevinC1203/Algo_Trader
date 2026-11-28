@@ -16,6 +16,7 @@ using AlgoTrader.Infrastructure.PineScript;
 using AlgoTrader.Infrastructure.PowerLanguage;
 using AlgoTrader.Infrastructure.SampleData;
 using AlgoTrader.Infrastructure.Storage;
+using System.Runtime.Versioning;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -61,11 +62,7 @@ public static class DependencyInjection
         services.AddSingleton<ReconnectGapFiller>();
         services.AddSingleton<FubonConnectivitySmoke>();
         services.AddSingleton<IFubonSession, FubonNeoSession>();
-#if WINDOWS_SECRETS
-        services.AddSingleton<ISecretStore, WindowsSecretStore>();
-#else
-        services.AddSingleton<ISecretStore, InMemorySecretStore>();
-#endif
+        RegisterSecretStore(services);
         services.AddSingleton<IFubonSdkClient, FubonSdkGateway>();
         var fubon = configuration.GetSection(FubonNeoOptions.SectionName).Get<FubonNeoOptions>() ?? new FubonNeoOptions();
         var live = string.Equals(fubon.Mode, "Live", StringComparison.OrdinalIgnoreCase) && fubon.HasCredentials;
@@ -132,6 +129,24 @@ public static class DependencyInjection
         services.AddSingleton<IStrategyCatalog, SampleStrategyCatalog>();
         return services;
     }
+
+    private static void RegisterSecretStore(IServiceCollection services)
+    {
+#if WINDOWS_SECRETS
+        if (OperatingSystem.IsWindows())
+        {
+            AddWindowsSecretStore(services);
+            return;
+        }
+#endif
+        services.AddSingleton<ISecretStore, InMemorySecretStore>();
+    }
+
+#if WINDOWS_SECRETS
+    [SupportedOSPlatform("windows")]
+    private static void AddWindowsSecretStore(IServiceCollection services) =>
+        services.AddSingleton<ISecretStore, WindowsSecretStore>();
+#endif
 
     public static void SeedSampleBars(this IServiceProvider services)
     {
