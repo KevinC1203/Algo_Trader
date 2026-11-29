@@ -1,6 +1,8 @@
 import type {
   BacktestResult,
+  FubonStatus,
   InputSpec,
+  LoginBody,
   MarketBars,
   ResearchResult,
   SessionInfo,
@@ -42,6 +44,51 @@ export function fetchStrategy(id: string, readOnly: boolean): Promise<StrategyDe
 
 export function fetchSession(readOnly: boolean): Promise<SessionInfo> {
   return read("/api/session", readOnly);
+}
+
+export async function sessionStatus(readOnly: boolean): Promise<FubonStatus> {
+  return read("/api/session/status", readOnly);
+}
+
+export async function sessionLogin(body: LoginBody, readOnly: boolean): Promise<FubonStatus> {
+  const response = await fetch("/api/session/login", {
+    method: "POST",
+    headers: { ...accessHeaders(readOnly), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = (await response.json().catch(() => null)) as (FubonStatus & { error?: string }) | null;
+  if (!response.ok || !payload) {
+    throw new ApiError(payload?.error ?? response.statusText, response.status);
+  }
+  return payload;
+}
+
+export async function sessionLogout(readOnly: boolean): Promise<FubonStatus> {
+  const response = await fetch("/api/session/logout?forget=false", { method: "POST", headers: accessHeaders(readOnly) });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as FubonStatus;
+}
+
+export async function sessionReconnect(readOnly: boolean): Promise<FubonStatus> {
+  const response = await fetch("/api/session/reconnect", { method: "POST", headers: accessHeaders(readOnly) });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as FubonStatus;
+}
+
+export async function sessionAccount(account: string, readOnly: boolean): Promise<FubonStatus> {
+  const response = await fetch("/api/session/account", {
+    method: "POST",
+    headers: { ...accessHeaders(readOnly), "Content-Type": "application/json" },
+    body: JSON.stringify({ account }),
+  });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as FubonStatus;
 }
 
 export function fetchSmoke(readOnly: boolean): Promise<SmokeInfo> {

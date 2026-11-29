@@ -53,6 +53,29 @@ export interface SessionInfo {
   readOnly: boolean;
 }
 
+export interface FubonStatus {
+  state: string;
+  message: string | null;
+  environment: string | null;
+  method: string | null;
+  accountMasked: string | null;
+  activeAccount: string | null;
+  accounts: { name: string; account: string; branchNo: string; accountType: string }[];
+  remembered: boolean;
+}
+
+export interface LoginBody {
+  method: "Password" | "ApiKey";
+  environment: "Test" | "Production";
+  account: string;
+  password?: string;
+  apiKey?: string;
+  certificatePath: string;
+  certificatePassword?: string;
+  remember: boolean;
+  useRememberedSecrets: boolean;
+}
+
 export interface MarketBars {
   approximatedFromMinuteBars: boolean;
   bars: BarDto[];

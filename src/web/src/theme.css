@@ -1,0 +1,49 @@
+/* Tokens copied from openalgo-charts 2.7.5 darkTheme and lightTheme. */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d0e12;
+  --surface: #161a26;
+  --surface-2: #1e2334;
+  --border: #2a3046;
+  --text: #e7e9f2;
+  --muted: #8b91a7;
+  --accent: #4f8cff;
+  --accent-soft: rgba(79, 140, 255, 0.18);
+  --up: #26a69a;
+  --down: #ef5350;
+  --up-soft: rgba(38, 166, 154, 0.2);
+  --down-soft: rgba(239, 83, 80, 0.2);
+  --warn: #e6c07b;
+  --overlay: rgba(13, 14, 18, 0.72);
+  --font: "Segoe UI", "IBM Plex Sans", sans-serif;
+  --radius: 8px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 22px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #eef1f6;
+  --surface-2: #ffffff;
+  --border: #d4dae3;
+  --text: #1b212c;
+  --muted: #5b6472;
+  --accent: #2962ff;
+  --accent-soft: rgba(41, 98, 255, 0.12);
+  --up: #089981;
+  --down: #e0473e;
+  --up-soft: rgba(8, 153, 129, 0.18);
+  --down-soft: rgba(224, 71, 62, 0.18);
+  --warn: #9a6b12;
+  --overlay: rgba(27, 33, 44, 0.35);
+}

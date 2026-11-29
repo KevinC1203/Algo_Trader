@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy } from "./api";
-import { ChartPane } from "./ChartPane";
+import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
+import { ChartPane, type ChartThemeName } from "./ChartPane";
+import { LoginScreen, type FubonStatus } from "./LoginScreen";
 import { ResearchPanel } from "./ResearchPanel";
 import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
 
@@ -39,6 +40,9 @@ export function App() {
   const [error, setError] = useState<string>("");
   const [live, setLive] = useState(false);
   const [progress, setProgress] = useState("");
+  const [fubon, setFubon] = useState<FubonStatus | null>(null);
+  const [loginOpen, setLoginOpen] = useState(true);
+  const [theme, setTheme] = useState<ChartThemeName>(() => (localStorage.getItem("algotrader.theme") === "light" ? "light" : "dark"));
   const connectionRef = useRef<HubConnection | null>(null);
 
   useEffect(() => {
@@ -47,6 +51,11 @@ export function App() {
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("algotrader.theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,6 +96,21 @@ export function App() {
       cancelled = true;
     };
   }, [barKey, readOnly]);
+
+  useEffect(() => {
+    let cancelled = false;
+    sessionStatus(readOnly)
+      .then((status) => {
+        if (!cancelled) {
+          setFubon(status);
+          setLoginOpen(status.state !== "Connected");
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [readOnly]);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,6 +162,11 @@ export function App() {
     connection.on("research", (payload: { completed?: number; total?: number }) => {
       if (active && payload.total) {
         setProgress(`${payload.completed ?? 0} / ${payload.total}`);
+      }
+    });
+    connection.on("fubon", (payload: FubonStatus) => {
+      if (active) {
+        setFubon(payload);
       }
     });
     connection.onclose(() => {
@@ -226,6 +255,12 @@ export function App() {
         </div>
         <div className="topbar-meta">
           <span className={live ? "pill live" : "pill"}>{live ? "Live" : "Offline"}</span>
+          <button type="button" className="pill" onClick={() => setLoginOpen(true)}>
+            {fubon?.state === "Connected" ? "Fubon connected" : fubon?.state === "Error" ? "Fubon error" : "Fubon logged out"}
+          </button>
+          <button type="button" className="pill" aria-label="Chart theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+            {theme === "dark" ? "Dark" : "Light"}
+          </button>
           <span className="pill">{readOnly ? "Read-only" : "Desktop"}</span>
           {selected && !showingMarket && (
             <span className="pill">
@@ -234,12 +269,28 @@ export function App() {
           )}
         </div>
       </header>
-      {readOnly && <p className="banner">Read-only monitoring. Orders and backtest runs are disabled on this screen.</p>}
+      {loginOpen && fubon && (
+        <LoginScreen
+          status={fubon}
+          readOnly={readOnly}
+          onClose={() => setLoginOpen(false)}
+          onLogin={async (body) => {
+            const next = await sessionLogin(body, readOnly);
+            setFubon(next);
+            if (next.state === "Error" && next.message) {
+              throw new Error(next.message);
+            }
+          }}
+          onLogout={async () => setFubon(await sessionLogout(readOnly))}
+          onReconnect={async () => setFubon(await sessionReconnect(readOnly))}
+          onSelectAccount={async (account) => setFubon(await sessionAccount(account, readOnly))}
+        />
+      )}
       {error && <p className="banner error">{error}</p>}
       <div className="workspace">
         <main className="chart-panel">
           {chartBars.length > 0 || showingMarket ? (
-            <ChartPane bars={chartBars} markers={chartMarkers} />
+            <ChartPane bars={chartBars} markers={chartMarkers} theme={theme} />
           ) : (
             <div className="chart-host empty">Loading chart…</div>
           )}

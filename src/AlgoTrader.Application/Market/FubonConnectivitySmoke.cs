@@ -26,15 +26,15 @@ public sealed class FubonConnectivitySmoke
 
     public async Task<FubonSmokeReport> RunAsync(string symbol = "TX~", CancellationToken cancellationToken = default)
     {
-        var login = await _session.LoginAsync(cancellationToken).ConfigureAwait(false);
+        var status = _session.Status;
         var health = await _market.GetHealthAsync(cancellationToken).ConfigureAwait(false);
         var bars = await _market
             .GetHistoricalBarsAsync(new HistoricalBarsRequest(new BarSeriesKey(symbol, "1 min"), null, null), cancellationToken)
             .ConfigureAwait(false);
         return new FubonSmokeReport(
-            login.CredentialsPresent,
-            login.Authenticated,
-            login.Detail,
+            false,
+            status.State == FubonLinkState.Connected,
+            status.Message ?? "Fubon session is logged out. Local charts stay available.",
             health.State.ToString(),
             bars.Count);
     }
