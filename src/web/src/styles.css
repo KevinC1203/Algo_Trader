@@ -179,6 +179,65 @@ h1 { font-size: 22px; }
 
 .strategy-row { justify-content: space-between; }
 
+.research {
+  margin-top: 12px;
+  border: 1px solid #2a3340;
+  border-radius: 8px;
+  padding: 12px;
+  background: #12171e;
+}
+
+.research h2, .research h3 { font-size: 14px; color: #8b98a8; margin: 0 0 8px; }
+
+.research-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.research label, .range-row, .preset-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  color: #c5d0dc;
+  font-size: 13px;
+}
+
+.research input, .research select, .research button {
+  background: #1a222d;
+  color: #e6edf3;
+  border: 1px solid #2a3340;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.research label input, .research label select { margin-left: auto; width: 140px; }
+
+.check input { width: auto; margin-right: 8px; }
+
+.combo-count { margin: 0 0 8px; color: #8ee0c5; }
+
+.research-message { color: #d5deea; font-size: 13px; }
+
+.research-results { margin-top: 12px; overflow: auto; }
+
+.research-results table { width: 100%; border-collapse: collapse; font-size: 12px; }
+
+.research-results th, .research-results td { padding: 4px 6px; border-bottom: 1px solid #2a3340; text-align: left; }
+
+.heatmap-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+.heatmap-grid span {
+  background: #1c3a4a;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 800px) {
+  .research-grid { grid-template-columns: 1fr; }
+}
 .up { color: #3dd68c; }
 .down { color: #ff7b72; }
 .flat { color: #e6edf3; }

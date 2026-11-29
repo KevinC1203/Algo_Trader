@@ -27,6 +27,9 @@ public sealed record BacktestConfig
 
     public double SlippagePoints { get; init; }
 
+    /// <summary>Fraction of price × point value × quantity, charged on the entry fill and the exit fill. Zero leaves existing reports unchanged.</summary>
+    public double TransactionTaxRate { get; init; }
+
     public int MaxEntriesPerDirection { get; init; } = 1;
 
     /// <summary>
@@ -59,6 +62,11 @@ public sealed record BacktestConfig
         if (SlippagePoints < 0 || !double.IsFinite(SlippagePoints))
         {
             throw new ArgumentOutOfRangeException(nameof(SlippagePoints));
+        }
+
+        if (TransactionTaxRate < 0 || !double.IsFinite(TransactionTaxRate))
+        {
+            throw new ArgumentOutOfRangeException(nameof(TransactionTaxRate));
         }
 
         if (MaxEntriesPerDirection < 1)

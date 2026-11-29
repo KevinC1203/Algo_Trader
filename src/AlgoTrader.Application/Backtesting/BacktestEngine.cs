@@ -459,7 +459,8 @@ public sealed class BacktestEngine : IBacktestEngine
 
         var gross = TradeMath.ProfitCurrency(position.Side, position.AveragePrice, price, quantity, instrument.PointValue);
         var commission = Commission(config, quantity) * 2d;
-        var profit = gross - commission;
+        var tax = config.TransactionTaxRate * instrument.PointValue * quantity * (position.AveragePrice + price);
+        var profit = gross - commission - tax;
         cumulative += profit;
         var fractionDenominator = position.AveragePrice * instrument.PointValue * quantity;
         var fraction = fractionDenominator == 0 ? 0 : profit / fractionDenominator;

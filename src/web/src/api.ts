@@ -1,4 +1,15 @@
-import type { MarketBars, SessionInfo, SmokeInfo, StrategyDetails, StrategySummary } from "./types";
+import type {
+  BacktestResult,
+  InputSpec,
+  MarketBars,
+  ResearchResult,
+  SessionInfo,
+  SmokeInfo,
+  StrategyDetails,
+  StrategyInputs,
+  StrategySummary,
+  StudySettings,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -61,14 +72,68 @@ export async function importStrategy(file: File, readOnly: boolean): Promise<{ i
   return { id: payload.id, name: payload.name ?? payload.id };
 }
 
-export async function rerunBacktest(id: string): Promise<void> {
+export async function rerunBacktest(id: string, settings: StudySettings, inputs: Record<string, number>): Promise<BacktestResult> {
   const response = await fetch("/api/backtests", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ strategyId: id }),
+    body: JSON.stringify({ strategyId: id, settings, inputs }),
   });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  const body = (await response.json().catch(() => null)) as (BacktestResult & { error?: string }) | null;
+  if (!response.ok || !body) {
     throw new ApiError(body?.error ?? response.statusText, response.status);
   }
+  return body;
+}
+
+export function fetchInputs(id: string, readOnly: boolean): Promise<StrategyInputs> {
+  return read(`/api/strategies/${encodeURIComponent(id)}/inputs`, readOnly);
+}
+
+export async function runResearch(
+  payload: {
+    strategyId: string;
+    settings: StudySettings;
+    inputs: InputSpec[];
+    method: "grid" | "genetic";
+    objective: string;
+    population: number;
+    generations: number;
+    seed: number;
+    walkForward: boolean;
+    walkStyle: string;
+    inSampleMonths: number;
+    outSampleMonths: number;
+    stepMonths: number;
+    monteCarloPaths: number;
+    stressMultipliers: number[];
+  },
+  signal?: AbortSignal,
+): Promise<ResearchResult> {
+  const response = await fetch("/api/research/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const body = (await response.json().catch(() => null)) as (ResearchResult & { error?: string }) | null;
+  if (!response.ok || !body) {
+    throw new ApiError(body?.error ?? response.statusText, response.status);
+  }
+  return body;
+}
+
+export function countCombinations(inputs: InputSpec[]): number {
+  return inputs.reduce((product, input) => {
+    if (input.mode === "fixed") {
+      return product;
+    }
+    const start = input.start ?? 0;
+    const end = input.end ?? start;
+    const step = input.step ?? 1;
+    if (step <= 0 || end < start) {
+      return product;
+    }
+    const count = Math.floor((end - start) / step + 1e-9) + 1;
+    return product * Math.max(1, count);
+  }, 1);
 }

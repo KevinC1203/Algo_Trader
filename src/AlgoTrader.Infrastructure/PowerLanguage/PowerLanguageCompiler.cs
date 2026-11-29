@@ -44,14 +44,17 @@ public sealed class PowerLanguageCompiler : IPowerLanguageCompiler
         try
         {
             var program = new PowerLanguageParser(PowerLanguageLexer.Tokenize(source.Code)).Parse();
+            var inputs = PowerLanguageInputs.Read(program);
             Func<IStrategy> create = () => new InterpretedPowerLanguageStrategy(name, program, _functions);
+            Func<IReadOnlyDictionary<string, double>, IStrategy> createWithInputs =
+                values => new InterpretedPowerLanguageStrategy(name, program, _functions, values);
             IReadOnlyList<string> notes =
             [
                 "Compiled to the bar-close IStrategy evaluator. PowerBridge is not used.",
                 "CloseD2 is a registered custom function and currently aliases CloseD.",
                 "IOG order fills and DLL calls remain Phase 1 batch 2.",
             ];
-            return Task.FromResult(new PowerLanguageCompilation(true, name, notes, create));
+            return Task.FromResult(new PowerLanguageCompilation(true, name, notes, create, inputs, createWithInputs));
         }
         catch (PowerLanguageParseException ex)
         {

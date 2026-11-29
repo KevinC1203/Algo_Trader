@@ -112,6 +112,7 @@ internal sealed class PowerLanguageParser
     {
         var keyword = Advance().Text;
         var isArray = keyword.StartsWith("array", StringComparison.OrdinalIgnoreCase);
+        var isInput = keyword.Equals("input", StringComparison.OrdinalIgnoreCase) || keyword.Equals("inputs", StringComparison.OrdinalIgnoreCase);
         if (Check(TokKind.Colon))
         {
             Advance();
@@ -140,7 +141,7 @@ internal sealed class PowerLanguageParser
             Expect(TokKind.LParen, "'('");
             var init = ParseExpression();
             Expect(TokKind.RParen, "')'");
-            decls.Add(new VarDeclStmt(name, init, persist, isArray, length));
+            decls.Add(new VarDeclStmt(name, init, persist, isArray, length, isInput));
             if (Check(TokKind.Comma))
             {
                 Advance();

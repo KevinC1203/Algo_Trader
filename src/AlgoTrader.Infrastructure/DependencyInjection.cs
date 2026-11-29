@@ -6,6 +6,7 @@ using AlgoTrader.Application.Market;
 using AlgoTrader.Application.Optimization;
 using AlgoTrader.Application.Portfolio;
 using AlgoTrader.Application.PowerLanguage;
+using AlgoTrader.Application.Research;
 using AlgoTrader.Infrastructure.Execution;
 using AlgoTrader.Infrastructure.FubonNeo;
 using AlgoTrader.Infrastructure.Monitoring;
@@ -72,6 +73,7 @@ public static class DependencyInjection
             services.AddSingleton<IFubonHistoricalCandles>(provider => provider.GetRequiredService<RepositoryFubonCandleSource>());
             services.AddSingleton<IFubonIntradaySource>(provider => provider.GetRequiredService<RepositoryFubonCandleSource>());
         }
+        services.AddSingleton<StudyOptimizer>();
         services.AddSingleton<IBacktestEngine, BacktestEngine>();
         services.AddSingleton<EventBacktestEngine>();
         services.AddSingleton<ResearchOptimizer>();

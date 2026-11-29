@@ -29,6 +29,6 @@ public sealed class PowerLanguageStrategyImporter : IStrategyImporter
         }
 
         var id = name.ToLowerInvariant().Replace(' ', '-');
-        return new StrategyImportResult(true, id, compiled.GeneratedStrategyName, compiled.Diagnostics, compiled.CreateStrategy);
+        return new StrategyImportResult(true, id, compiled.GeneratedStrategyName, compiled.Diagnostics, compiled.CreateStrategy, compiled.CreateWithInputs);
     }
 }

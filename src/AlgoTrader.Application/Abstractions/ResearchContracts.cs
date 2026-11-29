@@ -62,7 +62,9 @@ public sealed record PowerLanguageCompilation(
     bool Success,
     string? GeneratedStrategyName,
     IReadOnlyList<string> Diagnostics,
-    Func<IStrategy>? CreateStrategy = null);
+    Func<IStrategy>? CreateStrategy = null,
+    IReadOnlyList<StrategyParameter>? Inputs = null,
+    Func<IReadOnlyDictionary<string, double>, IStrategy>? CreateWithInputs = null);
 
 public sealed record PowerLanguageCapabilities(
     IReadOnlyList<string> Batch1,
