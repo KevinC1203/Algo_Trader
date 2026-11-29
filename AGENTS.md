@@ -46,8 +46,12 @@ IOG walks archived ticks. With no ticks it walks a one-minute OHLC path (up bar:
 
 The original `BacktestEngine` remains the bar-close path locked by the PowerLanguage studies. Do not point that engine at the Fubon SDK.
 
+## Phase 3 live execution
+
+`LiveTradingCoordinator` arms a symbol/session, reconciles desired orders with `OrderIntentReconciler`, and routes submits/amends/cancels through `PreTradeRiskGuard` and `LiveOrderRouter`. `FubonOrderMapper` maps `DesiredOrder` into ROD/IOC/FOK, day/night, and market/limit/stop payloads without SDK types. `FubonTradingGateway` uses reflection like `FubonSdkGateway`; when the SDK is not linked, paper orders stay in `InMemoryOrderExecutionService`. REST: `/api/live/status`, `/api/live/arm`, `/api/live/disarm`, `/api/live/desired`, `/api/live/broker-position`, `/api/live/broker-event`. SignalR broadcasts `live` snapshots. `CompositeNotificationService` logs every alert and formats Telegram copy (HTTP send waits on bot token configuration).
+
 ## What still needs Kevin
 
-- Real Fubon test-environment login and a websocket smoke (trades and the five-level book).
+- Real Fubon test-environment login, websocket smoke (trades and the five-level book), and verifying `PlaceOrder` / `CancelOrder` on the test socket.
 - A historical 1-minute download compared with Fubon's native 1/5/10/15/30/60 minute bars.
 - Wiring `Fubon.SDK` inside the adapter only, then re-running `ArchitectureRulesTests`.

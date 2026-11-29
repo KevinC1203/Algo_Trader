@@ -136,6 +136,10 @@ Nodes carry `"node": "Assign" | "If" | "Const" | "Load" | "Builtin" | "BinOp" | 
 
 Fubon SDK namespaces (`Fubon.SDK`, `Fubon.Sdk`, `FubonNeo.Sdk`, `Fubon.Neo.Sdk`) may appear only under `src/AlgoTrader.Infrastructure/FubonNeo`. `FubonNeoSession` does not send a login. `FubonSdkCandleSource` throws `FubonAdapterUnavailableException` until that SDK is linked. Architecture tests lock the project graph and this boundary.
 
+## Phase 3 live trading
+
+`LiveTradingCoordinator` is the application-layer desired-state engine for live mode. Strategy desired orders diff through the same reconciler as backtests, then `LiveOrderRouter` applies pre-trade risk (max size, position cap, daily loss, fat-finger ticks, order rate) before calling `IOrderExecutionService`. `FubonOrderMapper` builds broker-neutral `BrokerOrderRequest` values (ROD/IOC/FOK, day/night session, limit/stop legs). `FubonTradingGateway` reflects into the SDK when linked. `PositionSynchronizer` compares theoretical fills to broker snapshots and raises drift notifications. Telegram messages are formatted in Application; delivery stays off the network until a bot token is configured.
+
 ## Target framework
 
 Projects target `net10.0`. `global.json` asks for the 10.0 feature band and rolls forward. This environment used SDK 10.0.404. A machine with an older 10.0 SDK still builds. Moving off .NET 10 means changing `TargetFramework` in `Directory.Build.props` and the SDK pin together; the project graph does not hard-code a patch.

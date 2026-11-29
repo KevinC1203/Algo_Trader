@@ -10,6 +10,8 @@ public interface IOrderExecutionService
 
     Task CancelAsync(string orderId, CancellationToken cancellationToken = default);
 
+    Task<OrderTicket> AmendAsync(string orderId, Order order, CancellationToken cancellationToken = default);
+
     IReadOnlyList<OrderTicket> OpenOrders { get; }
 
     IReadOnlyList<Fill> RecentFills { get; }
