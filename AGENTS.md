@@ -36,6 +36,16 @@ Sample mode serves an embedded TX day-session of 300 one-minute bars (2024-10-29
 - `Storage:Provider=DuckDb` selects `DuckDbParquetBarStore` (Parquet partitioned by symbol, timeframe, and date). The default remains SQLite.
 - `PriceAdjustment.None` is the Fubon-compatible roll. Back-adjust and forward-adjust are local options on `ContinuousContractAdjuster`.
 
+## Phase 2 research
+
+`EventBacktestEngine` replays `BarClose`, `Tick`, `Timer`, and `Fill`. `IStrategy.OnEvaluate` runs for each of those, and for every tick when intrabar generation is on. Orders go through `OrderIntentReconciler`: an order that is not sent again is cancelled, and a repeated order with a new price or size is amended. `SimulatedExecutionVenue` is the backtest `IExecutionVenue`. A live venue can implement the same port later inside `Infrastructure/FubonNeo`.
+
+IOG walks archived ticks. With no ticks it walks a one-minute OHLC path (up bar: open, low, high, close; down bar: open, high, low, close). The report precision is `Tick`, `MagnifiedOneMinute`, or `BarClose`. Default research costs are TX futures: 40 TWD per side and transaction tax `2e-5`. Stock futures use 25 TWD per side. `CostSchedule.None` keeps a run frictionless.
+
+`ResearchOptimizer.OptimizeGrid` uses `Parallel.For` with one engine per worker and can stream trials into `IOptimizationResultWriter` (`DuckDbResearchStore`). Walk-forward windows are calendar months, rolling or anchored, and the chosen parameter is the center of the in-sample plateau. Trade lists are Parquet. `PortfolioAnalytics` merges them by exit time and adds correlation and a monthly heatmap.
+
+The original `BacktestEngine` remains the bar-close path locked by the PowerLanguage studies. Do not point that engine at the Fubon SDK.
+
 ## What still needs Kevin
 
 - Real Fubon test-environment login and a websocket smoke (trades and the five-level book).
