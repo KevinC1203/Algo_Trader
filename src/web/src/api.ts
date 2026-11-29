@@ -182,6 +182,18 @@ export function fetchStreamStatus(readOnly: boolean): Promise<StreamStatus> {
   return read("/api/live/stream/status", readOnly);
 }
 
+export type LiveTradingStatus = {
+  armed: boolean;
+  symbol?: string;
+  dailyProfitCurrency: number;
+  working: unknown[];
+  fubonLinked: boolean;
+};
+
+export function fetchLiveTradingStatus(readOnly: boolean): Promise<LiveTradingStatus> {
+  return read("/api/live/status", readOnly);
+}
+
 export function fetchRunnerStatus(readOnly: boolean): Promise<RunnerStatus> {
   return read("/api/live/runner/status", readOnly);
 }

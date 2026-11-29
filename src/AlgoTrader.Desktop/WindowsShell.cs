@@ -14,9 +14,9 @@ internal static class WindowsShell
         app.StartAsync().GetAwaiter().GetResult();
         var url = app.Urls.FirstOrDefault() ?? "http://127.0.0.1:5188";
 
-        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
+        System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        System.Windows.Forms.Application.EnableVisualStyles();
+        System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
 
         using var form = new Form
         {
@@ -34,7 +34,7 @@ internal static class WindowsShell
             web.Source = new Uri(url);
         };
 
-        Application.Run(form);
+        System.Windows.Forms.Application.Run(form);
         app.StopAsync().GetAwaiter().GetResult();
         return 0;
     }

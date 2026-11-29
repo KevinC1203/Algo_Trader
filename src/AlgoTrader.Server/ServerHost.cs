@@ -16,6 +16,7 @@ public static class ServerHost
     public static WebApplication Build(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        LocalServerListenGuard.TryReplaceExistingListener(builder.Configuration);
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -24,6 +25,7 @@ public static class ServerHost
         builder.Services.AddSignalR();
         builder.Services.AddHostedService<HeartbeatService>();
         builder.Services.AddHostedService<LiveStreamBroadcastService>();
+        builder.Services.AddHostedService<PaperFillBridgeService>();
         builder.Services.AddCors(options =>
         {
             options.AddDefaultPolicy(policy =>

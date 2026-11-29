@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using AlgoTrader.Application.Abstractions;
@@ -9,6 +10,7 @@ namespace AlgoTrader.Infrastructure.FubonNeo;
 /// Windows secret store. Credential Manager is preferred. If that write fails, the secret is
 /// DPAPI-protected under LocalAppData and is not placed in appsettings, logs, or SQLite.
 /// </summary>
+[SupportedOSPlatform("windows")]
 public sealed class WindowsSecretStore : ISecretStore
 {
     public bool IsPersistent => true;
