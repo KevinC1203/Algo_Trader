@@ -73,7 +73,10 @@ public interface IBarRepository
 
 public interface ITickRecorder
 {
+    /// <summary>Appends a print. A non-null <see cref="Tick.Serial"/> that is already stored is ignored.</summary>
     void Record(Tick tick);
 
     IReadOnlyList<Tick> Query(string symbol, DateTimeOffset from, DateTimeOffset to);
+
+    bool HasSerial(string symbol, long serial);
 }

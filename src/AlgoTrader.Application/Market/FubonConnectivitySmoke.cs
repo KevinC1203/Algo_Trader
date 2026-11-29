@@ -1,0 +1,41 @@
+using AlgoTrader.Application.Abstractions;
+
+namespace AlgoTrader.Application.Market;
+
+public sealed record FubonSmokeReport(
+    bool CredentialsPresent,
+    bool Authenticated,
+    string Detail,
+    string MarketState,
+    int OneMinuteBars);
+
+/// <summary>
+/// Phase 0 market-data smoke: login through the session port, then count local 1-minute bars.
+/// Live authentication is reported, not performed, until the SDK is linked.
+/// </summary>
+public sealed class FubonConnectivitySmoke
+{
+    private readonly IFubonSession _session;
+    private readonly IMarketDataProvider _market;
+
+    public FubonConnectivitySmoke(IFubonSession session, IMarketDataProvider market)
+    {
+        _session = session;
+        _market = market;
+    }
+
+    public async Task<FubonSmokeReport> RunAsync(string symbol = "TX~", CancellationToken cancellationToken = default)
+    {
+        var login = await _session.LoginAsync(cancellationToken).ConfigureAwait(false);
+        var health = await _market.GetHealthAsync(cancellationToken).ConfigureAwait(false);
+        var bars = await _market
+            .GetHistoricalBarsAsync(new HistoricalBarsRequest(new BarSeriesKey(symbol, "1 min"), null, null), cancellationToken)
+            .ConfigureAwait(false);
+        return new FubonSmokeReport(
+            login.CredentialsPresent,
+            login.Authenticated,
+            login.Detail,
+            health.State.ToString(),
+            bars.Count);
+    }
+}

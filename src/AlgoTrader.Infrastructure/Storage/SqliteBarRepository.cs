@@ -174,11 +174,13 @@ public sealed class SqliteTickRecorder : ITickRecorder, IDisposable
                 price REAL NOT NULL,
                 size REAL NOT NULL,
                 bid REAL NULL,
-                ask REAL NULL
+                ask REAL NULL,
+                serial INTEGER NULL
             );
             CREATE INDEX IF NOT EXISTS ix_ticks_symbol_time ON ticks(symbol, timestamp);
             """;
         cmd.ExecuteNonQuery();
+        EnsureSerialColumn();
     }
 
     public void Record(Tick tick)
@@ -188,8 +190,8 @@ public sealed class SqliteTickRecorder : ITickRecorder, IDisposable
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
-                INSERT INTO ticks (symbol, timestamp, price, size, bid, ask)
-                VALUES ($symbol, $timestamp, $price, $size, $bid, $ask);
+                INSERT OR IGNORE INTO ticks (symbol, timestamp, price, size, bid, ask, serial)
+                VALUES ($symbol, $timestamp, $price, $size, $bid, $ask, $serial);
                 """;
             cmd.Parameters.AddWithValue("$symbol", tick.Symbol);
             cmd.Parameters.AddWithValue("$timestamp", tick.Timestamp.ToString("O"));
@@ -197,7 +199,20 @@ public sealed class SqliteTickRecorder : ITickRecorder, IDisposable
             cmd.Parameters.AddWithValue("$size", tick.Size);
             cmd.Parameters.AddWithValue("$bid", tick.Bid is null ? DBNull.Value : tick.Bid.Value);
             cmd.Parameters.AddWithValue("$ask", tick.Ask is null ? DBNull.Value : tick.Ask.Value);
+            cmd.Parameters.AddWithValue("$serial", tick.Serial is null ? DBNull.Value : tick.Serial.Value);
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    public bool HasSerial(string symbol, long serial)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT 1 FROM ticks WHERE symbol = $symbol AND serial = $serial LIMIT 1;";
+            cmd.Parameters.AddWithValue("$symbol", symbol);
+            cmd.Parameters.AddWithValue("$serial", serial);
+            return cmd.ExecuteScalar() is not null;
         }
     }
 
@@ -207,7 +222,7 @@ public sealed class SqliteTickRecorder : ITickRecorder, IDisposable
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
-                SELECT timestamp, symbol, price, size, bid, ask
+                SELECT timestamp, symbol, price, size, bid, ask, serial
                 FROM ticks
                 WHERE symbol = $symbol AND timestamp >= $from AND timestamp <= $to
                 ORDER BY timestamp, id;
@@ -225,7 +240,8 @@ public sealed class SqliteTickRecorder : ITickRecorder, IDisposable
                     reader.GetDouble(2),
                     reader.GetDouble(3),
                     reader.IsDBNull(4) ? null : reader.GetDouble(4),
-                    reader.IsDBNull(5) ? null : reader.GetDouble(5)));
+                    reader.IsDBNull(5) ? null : reader.GetDouble(5),
+                    reader.IsDBNull(6) ? null : reader.GetInt64(6)));
             }
 
             return ticks;
@@ -233,6 +249,37 @@ public sealed class SqliteTickRecorder : ITickRecorder, IDisposable
     }
 
     public void Dispose() => _connection.Dispose();
+
+    private void EnsureSerialColumn()
+    {
+        using var info = _connection.CreateCommand();
+        info.CommandText = "PRAGMA table_info(ticks);";
+        var hasSerial = false;
+        using (var reader = info.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "serial", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasSerial = true;
+                }
+            }
+        }
+
+        if (!hasSerial)
+        {
+            using var alter = _connection.CreateCommand();
+            alter.CommandText = "ALTER TABLE ticks ADD COLUMN serial INTEGER NULL;";
+            alter.ExecuteNonQuery();
+        }
+
+        using var index = _connection.CreateCommand();
+        index.CommandText = """
+            CREATE UNIQUE INDEX IF NOT EXISTS ix_ticks_symbol_serial
+            ON ticks(symbol, serial) WHERE serial IS NOT NULL;
+            """;
+        index.ExecuteNonQuery();
+    }
 }
 
 /// <summary>Loads a MultiCharts ASCII bar file into an <see cref="IBarRepository"/>.</summary>

@@ -52,3 +52,16 @@ export interface StrategyDetails extends StrategySummary {
 export interface SessionInfo {
   readOnly: boolean;
 }
+
+export interface MarketBars {
+  approximatedFromMinuteBars: boolean;
+  bars: BarDto[];
+}
+
+export interface SmokeInfo {
+  credentialsPresent: boolean;
+  authenticated: boolean;
+  detail: string;
+  marketState: string;
+  oneMinuteBars: number;
+}

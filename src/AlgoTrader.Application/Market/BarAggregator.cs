@@ -1,6 +1,7 @@
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Domain.Market;
 using AlgoTrader.Domain.Pricing;
+using AlgoTrader.Domain.Sessions;
 
 namespace AlgoTrader.Application.Market;
 
@@ -74,6 +75,52 @@ public sealed class BarAggregator : IBarAggregator
             {
                 var endMinute = originMinute + ((bucket + 1) * minutes);
                 var end = new DateTimeOffset(bar.Timestamp.Date.AddMinutes(endMinute), bar.Timestamp.Offset);
+                current = new BarBuilder(end);
+                groups.Add(current);
+                bucketKey = key;
+            }
+
+            current!.Absorb(bar);
+        }
+
+        return groups.Select(group => group.Build()).ToArray();
+    }
+
+    public IReadOnlyList<Bar> AggregateSessionMinutes(IReadOnlyList<Bar> oneMinuteBars, int minutes, TradingSession session)
+    {
+        ArgumentNullException.ThrowIfNull(oneMinuteBars);
+        ArgumentNullException.ThrowIfNull(session);
+        if (minutes <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(minutes));
+        }
+
+        var groups = new List<BarBuilder>();
+        BarBuilder? current = null;
+        string? bucketKey = null;
+        foreach (var bar in oneMinuteBars.OrderBy(b => b.Timestamp))
+        {
+            if (!SessionClock.TryLocateBar(bar.Timestamp, session, out var occurrence))
+            {
+                continue;
+            }
+
+            var elapsed = SessionClock.ElapsedWholeMinutes(occurrence.Open, bar.Timestamp);
+            if (elapsed <= 0)
+            {
+                continue;
+            }
+
+            var bucket = (elapsed - 1) / minutes;
+            var key = occurrence.Key + ":" + bucket;
+            if (bucketKey != key)
+            {
+                var end = occurrence.Open.AddMinutes((bucket + 1L) * minutes);
+                if (end > occurrence.Close)
+                {
+                    end = occurrence.Close;
+                }
+
                 current = new BarBuilder(end);
                 groups.Add(current);
                 bucketKey = key;

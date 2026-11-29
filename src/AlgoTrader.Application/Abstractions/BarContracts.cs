@@ -1,4 +1,5 @@
 using AlgoTrader.Domain.Market;
+using AlgoTrader.Domain.Sessions;
 
 namespace AlgoTrader.Application.Abstractions;
 
@@ -11,6 +12,15 @@ public interface IBarAggregator
     /// Buckets start at <paramref name="anchor"/> on each calendar day and are labeled by their end time.
     /// </summary>
     IReadOnlyList<Bar> AggregateMinutes(IReadOnlyList<Bar> bars, int minutes, TimeOnly? anchor = null);
+
+    /// <summary>
+    /// Builds N-minute bars from end-labeled 1-minute bars.
+    /// Each exchange session starts its own grid at the session open, so a night session
+    /// that crosses midnight stays one grid. A 1-minute bar belongs to a session when its
+    /// end label is inside (open, close]. The result is labeled by the bucket end, and the
+    /// last bucket is capped at the session close.
+    /// </summary>
+    IReadOnlyList<Bar> AggregateSessionMinutes(IReadOnlyList<Bar> oneMinuteBars, int minutes, TradingSession session);
 
     IReadOnlyList<Bar> AggregateTick(IReadOnlyList<Tick> ticks, int ticksPerBar);
 

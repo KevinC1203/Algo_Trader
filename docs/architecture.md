@@ -122,6 +122,20 @@ Module { format, format_version, version, declaration, inputs, slots, functions,
 
 Nodes carry `"node": "Assign" | "If" | "Const" | "Load" | "Builtin" | "BinOp" | "Call" | ...`. Slots name a storage class (`local`, `global`, `persist`, `series`). Strategy orders are `Call` nodes named `strategy.entry` and `strategy.close`. The adapter currently executes that subset and turns it into `IStrategy`. If the CLI is not installed, import returns that diagnostic and does not pretend to parse Pine itself. Tests feed a fixture IR document and never require the CLI.
 
+## Kevin roadmap data layer
+
+`AggregateSessionMinutes` builds N-minute bars from end-labeled 1-minute bars. Day (08:45–13:45) and night (15:00–05:00) each start a grid at the session open. A one-minute bar belongs to a session when its end label is inside (open, close]. The night grid does not restart at midnight. Native periods 1/5/10/15/30/60 synthesized from the embedded day-session sample are the cross-check until a live Fubon download can be compared.
+
+`HistoryDownloadPlanner` emits separate day and night segments, each strictly shorter than 364 days. `MinuteRequestPacer` allows 60 calls per rolling minute. `HistoricalBarDownloader` calls `IFubonHistoricalCandles` once per segment.
+
+`ReconnectGapFiller` upserts intraday 1-minute candles, pages intraday trades, drops duplicate `Tick.Serial` values, and builds the open tail after the last candle. At 17:30 Taipei time (or any later calendar day) it replaces that date's day-session bars with `historical/candles`.
+
+`DuckDbParquetBarStore` writes one Parquet file per symbol, timeframe, and calendar date and reads them back with DuckDB. Select it with `Storage:Provider=DuckDb`. SQLite remains the default bar store.
+
+`ContinuousContractAdjuster` applies a local roll table. `PriceAdjustment.None` keeps traded prices, which is what Fubon's own continuous series does.
+
+Fubon SDK namespaces (`Fubon.SDK`, `Fubon.Sdk`, `FubonNeo.Sdk`, `Fubon.Neo.Sdk`) may appear only under `src/AlgoTrader.Infrastructure/FubonNeo`. `FubonNeoSession` does not send a login. `FubonSdkCandleSource` throws `FubonAdapterUnavailableException` until that SDK is linked. Architecture tests lock the project graph and this boundary.
+
 ## Target framework
 
 Projects target `net10.0`. `global.json` asks for the 10.0 feature band and rolls forward. This environment used SDK 10.0.404. A machine with an older 10.0 SDK still builds. Moving off .NET 10 means changing `TargetFramework` in `Directory.Build.props` and the SDK pin together; the project graph does not hard-code a patch.
