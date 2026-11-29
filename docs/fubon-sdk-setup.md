@@ -73,13 +73,18 @@ curl -s http://127.0.0.1:5188/api/market/smoke | jq .sdkLinked
    ```
 
 2. 在 UI 登入畫面選 **測試環境**，帳密或 API Key + `.pfx` 路徑 + 憑證密碼  
-   程式會以反射建立測試用 `FubonSDK`（預設嘗試 `30, 2` 與 `30, 3` + `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`），再呼叫 `Login` / `ApikeyLogin`，成功後反射呼叫 `InitRealtime`。若仍失敗，在 `appsettings.json` 調整：
+   SDK **2.5.0** 測試建構式為 `new FubonSDK("wss://neoapitest.fbs.com.tw/TASP/XCPXWS")`，或
+   `new FubonSDK(30, 2, "wss://...")`（`ulong` ping 秒數、`long` 連續未收到 pong 次數）。
+   程式會先嘗試單一 URL，再嘗試 `(30,2)`、`(30,3)`，再呼叫 `Login` / `ApikeyLogin` 與 `InitRealtime`。
+   可選設定：
    ```json
    "FubonNeo": {
+     "TestWebSocketUrl": "wss://neoapitest.fbs.com.tw/TASP/XCPXWS",
      "TestConstructorArg1": 30,
      "TestConstructorArg2": 2
    }
    ```
+   連線參數說明見 [ping/pong 文件](https://www.fbs.com.tw/TradeAPI/docs/trading/guide/advance/ping_pong.txt)。
 
 3. 或 REST：
 

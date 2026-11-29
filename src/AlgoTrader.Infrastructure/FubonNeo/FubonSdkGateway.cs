@@ -8,8 +8,8 @@ namespace AlgoTrader.Infrastructure.FubonNeo;
 /// The only place that talks to <c>FubonNeo.Sdk</c>. The package is loaded by reflection
 /// so this repo still builds before Kevin adds the nupkg.
 /// Password login calls <c>FubonSDK.Login</c>. API-key login calls <c>FubonSDK.ApikeyLogin</c>.
-/// Production uses <c>new FubonSDK()</c>. The test environment constructor is resolved by
-/// <see cref="FubonSdkActivator"/> (typically <c>FubonSDK(30, 2, testSocketUrl)</c>).
+/// Production uses <c>new FubonSDK()</c>. Test uses <see cref="FubonSdkActivator"/>
+/// (<c>FubonSDK(testSocketUrl)</c> or <c>FubonSDK(30, 2, testSocketUrl)</c> on 2.5.0).
 /// </summary>
 public sealed class FubonSdkGateway : IFubonSdkClient
 {
