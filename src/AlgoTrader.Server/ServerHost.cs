@@ -23,6 +23,7 @@ public static class ServerHost
         builder.Services.AddAlgoTraderInfrastructure(builder.Configuration);
         builder.Services.AddSignalR();
         builder.Services.AddHostedService<HeartbeatService>();
+        builder.Services.AddHostedService<LiveStreamBroadcastService>();
         builder.Services.AddCors(options =>
         {
             options.AddDefaultPolicy(policy =>
@@ -125,6 +126,7 @@ public static class ServerHost
         ResearchEndpoints.Map(app);
         FubonSessionEndpoints.Map(app);
         LiveTradingEndpoints.Map(app);
+        LiveRuntimeEndpoints.Map(app);
         app.MapHub<LiveHub>("/hubs/live");
 
         if (dist is not null)

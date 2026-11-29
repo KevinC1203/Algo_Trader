@@ -7,7 +7,8 @@ public sealed record FubonSmokeReport(
     bool Authenticated,
     string Detail,
     string MarketState,
-    int OneMinuteBars);
+    int OneMinuteBars,
+    bool LiveStreamReady);
 
 /// <summary>
 /// Phase 0 market-data smoke: login through the session port, then count local 1-minute bars.
@@ -17,11 +18,13 @@ public sealed class FubonConnectivitySmoke
 {
     private readonly IFubonSession _session;
     private readonly IMarketDataProvider _market;
+    private readonly ILiveMarketStream _stream;
 
-    public FubonConnectivitySmoke(IFubonSession session, IMarketDataProvider market)
+    public FubonConnectivitySmoke(IFubonSession session, IMarketDataProvider market, ILiveMarketStream stream)
     {
         _session = session;
         _market = market;
+        _stream = stream;
     }
 
     public async Task<FubonSmokeReport> RunAsync(string symbol = "TX~", CancellationToken cancellationToken = default)
@@ -36,6 +39,7 @@ public sealed class FubonConnectivitySmoke
             status.State == FubonLinkState.Connected,
             status.Message ?? "Fubon session is logged out. Local charts stay available.",
             health.State.ToString(),
-            bars.Count);
+            bars.Count,
+            !_stream.Status.Running);
     }
 }

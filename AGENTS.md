@@ -46,6 +46,10 @@ IOG walks archived ticks. With no ticks it walks a one-minute OHLC path (up bar:
 
 The original `BacktestEngine` remains the bar-close path locked by the PowerLanguage studies. Do not point that engine at the Fubon SDK.
 
+## Phase 4 live runtime
+
+`LiveMarketStreamService` replays sample ticks (OHLC magnifier path) or reflects into the Fubon websocket when the SDK is linked. Ticks are stored in `ITickRecorder`; `LiveMinuteBarBuilder` closes one-minute buckets on the TAIFEX session grid. `LiveStrategyRunner` evaluates catalog strategies on bar close and optional IOG ticks, then forwards `DesiredOrder` rows to `ILiveTradingCoordinator`. REST: `/api/live/stream/*`, `/api/live/runner/*`. SignalR emits `market-event`, `market`, and `runner`.
+
 ## Phase 3 live execution
 
 `LiveTradingCoordinator` arms a symbol/session, reconciles desired orders with `OrderIntentReconciler`, and routes submits/amends/cancels through `PreTradeRiskGuard` and `LiveOrderRouter`. `FubonOrderMapper` maps `DesiredOrder` into ROD/IOC/FOK, day/night, and market/limit/stop payloads without SDK types. `FubonTradingGateway` uses reflection like `FubonSdkGateway`; when the SDK is not linked, paper orders stay in `InMemoryOrderExecutionService`. REST: `/api/live/status`, `/api/live/arm`, `/api/live/disarm`, `/api/live/desired`, `/api/live/broker-position`, `/api/live/broker-event`. SignalR broadcasts `live` snapshots. `CompositeNotificationService` logs every alert and formats Telegram copy (HTTP send waits on bot token configuration).
