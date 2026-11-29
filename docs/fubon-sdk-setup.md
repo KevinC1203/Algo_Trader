@@ -73,7 +73,13 @@ curl -s http://127.0.0.1:5188/api/market/smoke | jq .sdkLinked
    ```
 
 2. 在 UI 登入畫面選 **測試環境**，帳密或 API Key + `.pfx` 路徑 + 憑證密碼  
-   程式會呼叫 `FubonSDK(30, 3, wss://neoapitest.fbs.com.tw/TASP/XCPXWS)` 與 `Login` / `ApikeyLogin`，成功後反射呼叫 `InitRealtime`。
+   程式會以反射建立測試用 `FubonSDK`（預設嘗試 `30, 2` 與 `30, 3` + `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`），再呼叫 `Login` / `ApikeyLogin`，成功後反射呼叫 `InitRealtime`。若仍失敗，在 `appsettings.json` 調整：
+   ```json
+   "FubonNeo": {
+     "TestConstructorArg1": 30,
+     "TestConstructorArg2": 2
+   }
+   ```
 
 3. 或 REST：
 

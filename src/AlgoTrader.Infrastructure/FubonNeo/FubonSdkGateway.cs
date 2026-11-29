@@ -8,8 +8,8 @@ namespace AlgoTrader.Infrastructure.FubonNeo;
 /// The only place that talks to <c>FubonNeo.Sdk</c>. The package is loaded by reflection
 /// so this repo still builds before Kevin adds the nupkg.
 /// Password login calls <c>FubonSDK.Login</c>. API-key login calls <c>FubonSDK.ApikeyLogin</c>.
-/// Production uses <c>new FubonSDK()</c>. The test environment uses
-/// <c>new FubonSDK(30, 3, "wss://neoapitest.fbs.com.tw/TASP/XCPXWS")</c>.
+/// Production uses <c>new FubonSDK()</c>. The test environment constructor is resolved by
+/// <see cref="FubonSdkActivator"/> (typically <c>FubonSDK(30, 2, testSocketUrl)</c>).
 /// </summary>
 public sealed class FubonSdkGateway : IFubonSdkClient
 {
@@ -44,9 +44,13 @@ public sealed class FubonSdkGateway : IFubonSdkClient
             return new FubonSdkLoginOutcome(false, false, LinkDetail, []);
         }
 
-        _sdk = credentials.Environment == FubonEnvironment.Test
-            ? Activator.CreateInstance(_sdkType, 30, 3, TestSocket)
-            : Activator.CreateInstance(_sdkType);
+        var (instance, constructError) = FubonSdkActivator.Create(_sdkType, credentials.Environment, _options);
+        if (instance is null)
+        {
+            return new FubonSdkLoginOutcome(true, false, constructError ?? "Could not create FubonSDK instance.", []);
+        }
+
+        _sdk = instance;
         var methodName = credentials.Method == FubonLoginMethod.ApiKey ? "ApikeyLogin" : "Login";
         var secret = credentials.Method == FubonLoginMethod.ApiKey ? credentials.ApiKey : credentials.Password;
         var method = _sdkType.GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance);
@@ -55,21 +59,32 @@ public sealed class FubonSdkGateway : IFubonSdkClient
             return new FubonSdkLoginOutcome(true, false, $"Fubon SDK has no {methodName} method.", []);
         }
 
-        var result = method.Invoke(_sdk, [credentials.Account, secret, credentials.CertificatePath, credentials.CertificatePassword]);
-        if (result is null)
+        try
         {
-            return new FubonSdkLoginOutcome(true, false, "Fubon SDK returned an empty login result.", []);
-        }
+            var result = method.Invoke(_sdk, [credentials.Account, secret, credentials.CertificatePath, credentials.CertificatePassword]);
+            if (result is null)
+            {
+                return new FubonSdkLoginOutcome(true, false, "Fubon SDK returned an empty login result.", []);
+            }
 
-        var success = ReadBool(result, "is_success", "IsSuccess");
-        var message = ReadString(result, "message", "Message");
-        var data = ReadObject(result, "data", "Data");
-        if (success)
+            var success = ReadBool(result, "is_success", "IsSuccess");
+            var message = ReadString(result, "message", "Message");
+            var data = ReadObject(result, "data", "Data");
+            if (success)
+            {
+                TryInitRealtime(_sdk);
+            }
+
+            return new FubonSdkLoginOutcome(true, success, message, ReadAccounts(data));
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
-            TryInitRealtime(_sdk);
+            return new FubonSdkLoginOutcome(true, false, ex.InnerException.Message, []);
         }
-
-        return new FubonSdkLoginOutcome(true, success, message, ReadAccounts(data));
+        catch (Exception ex)
+        {
+            return new FubonSdkLoginOutcome(true, false, ex.Message, []);
+        }
     }
 
     public void Logout()

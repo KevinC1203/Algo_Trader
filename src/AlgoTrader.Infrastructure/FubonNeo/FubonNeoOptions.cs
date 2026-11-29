@@ -22,6 +22,15 @@ public sealed class FubonNeoOptions
     /// </summary>
     public string? SdkAssemblyPath { get; set; }
 
+    /// <summary>First integer passed to the test-environment <c>FubonSDK</c> constructor (default 30).</summary>
+    public int TestConstructorArg1 { get; set; } = 30;
+
+    /// <summary>Second integer for test <c>FubonSDK</c> (official samples often use 2, not 3).</summary>
+    public int TestConstructorArg2 { get; set; } = 2;
+
+    /// <summary>Test WebSocket URL; defaults to <see cref="FubonSdkGateway.TestSocket"/>.</summary>
+    public string? TestWebSocketUrl { get; set; }
+
     public bool HasCredentials =>
         !string.IsNullOrWhiteSpace(PersonalId)
         && !string.IsNullOrWhiteSpace(Password)
