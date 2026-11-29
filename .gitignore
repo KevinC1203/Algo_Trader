@@ -16,6 +16,11 @@ dist/
 appsettings.*.local.json
 .env
 .env.*
+nuget.config
+
+# Fubon Neo SDK nupkg (use scripts/install-fubon-sdk.*)
+packages/fubon/*.nupkg
+packages/fubon/*.zip
 
 # OS / editor
 .DS_Store
