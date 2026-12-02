@@ -6,5 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
     <Deterministic>true</Deterministic>
+    <!-- Major version is the product phase reported by /api/health. -->
+    <Version>5.0.0</Version>
   </PropertyGroup>
 </Project>

@@ -236,6 +236,9 @@ export function App() {
         ? {
             ...current,
             netProfit: result.netProfit,
+            closedTradeNet: result.closedTradeNet,
+            openPositionProfit: result.openPositionProfit,
+            netIncludingOpen: result.netIncludingOpen,
             tradeCount: result.trades,
             maxDrawdown: result.maxDrawdown,
             winRate: result.winRate,
@@ -245,6 +248,10 @@ export function App() {
         : current,
     );
     setMode("strategy");
+    if (selectedId) {
+      void fetchStrategy(selectedId, readOnly).then(setDetails).catch(() => undefined);
+      void fetchStrategies(readOnly).then(setStrategies).catch(() => undefined);
+    }
   }
 
   return (
@@ -265,7 +272,9 @@ export function App() {
           <span className="pill">{readOnly ? "Read-only" : "Desktop"}</span>
           {selected && !showingMarket && (
             <span className="pill">
-              {formatProfit(selected.netProfit)} · {selected.tradeCount ?? 0} trades
+              {selected.openPositionProfit
+                ? `Closed ${formatProfit(selected.closedTradeNet)} · incl. open ${formatProfit(selected.netIncludingOpen)} · ${selected.tradeCount ?? 0} trades`
+                : `${formatProfit(selected.netProfit)} · ${selected.tradeCount ?? 0} trades`}
             </span>
           )}
         </div>
@@ -307,6 +316,11 @@ export function App() {
                   : smoke || "Local 1-minute sample shaped like the Fubon feed."
                 : details?.windowNote}
             </p>
+            {!showingMarket && details?.openPositionProfit ? (
+              <span>
+                Closed {formatProfit(details.closedTradeNet)} · open {formatProfit(details.openPositionProfit)}
+              </span>
+            ) : null}
             {!showingMarket && details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
             {!showingMarket && details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
             {!readOnly && (
@@ -408,6 +422,9 @@ export function App() {
                   <span className="strategy-name">{strategy.name}</span>
                   <span className="strategy-sub">
                     {strategy.symbol} · {strategy.timeframe}
+                    {strategy.openPositionProfit
+                      ? ` · closed ${formatProfit(strategy.closedTradeNet)}`
+                      : ""}
                   </span>
                   <span className="strategy-row">
                     <em>{strategy.engine === "native" ? "Native" : "PowerLanguage"}</em>

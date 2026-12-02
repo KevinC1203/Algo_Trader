@@ -63,6 +63,8 @@ The trade-list columns, and the names AlgoTrader uses, are:
 
 Checked against the first OB round trip: entry 22924, exit 22638, quantity 1, point value 200 gives −57,200 TWD and −1.2476%. Full-report nets stored on the profiles are OB +1,684,400 (35 trades), TX_SX +484,600 (22 trades), TX_EKel14 −1,788,200 (61 trades). The chart shows one round-trip window, not those full reports. The raw workbooks and multi-megabyte bar files are not in git.
 
+TX_EKel14's −1,788,200 includes open trade 61 (−3,852,800). The closed-trade net is +2,064,600 (the figure MC and PL2CS compare). The profile and the strategy API keep both: `netProfit` / `netIncludingOpen` is the full-report mark, and `closedTradeNet` is closed trades only. `openPositionProfit` is the open mark. A backtest report uses the same split: `netProfit` and `closedTradeNet` are the sum of closed trades, and `netIncludingOpen` adds the position still open on the last bar.
+
 Volume in the later full exports exceeds `Int32`, so `Bar.Volume` is a double.
 
 ## Rules baked into the model

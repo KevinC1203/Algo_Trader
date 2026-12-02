@@ -14,7 +14,10 @@ public sealed record StrategySummary(
     string Description,
     double? NetProfit,
     int? TradeCount,
-    string WindowNote)
+    string WindowNote,
+    double? ClosedTradeNet,
+    double? OpenPositionProfit,
+    double? NetIncludingOpen)
 {
     public static StrategySummary From(StrategyChart chart) => new(
         chart.Id,
@@ -26,7 +29,10 @@ public sealed record StrategySummary(
         chart.Description,
         chart.ReportedNetProfit,
         chart.ReportedTradeCount,
-        chart.WindowNote);
+        chart.WindowNote,
+        chart.ClosedTradeNet,
+        chart.OpenPositionProfit,
+        chart.NetIncludingOpen);
 }
 
 public sealed record StrategyDetails(
@@ -44,7 +50,10 @@ public sealed record StrategyDetails(
     IReadOnlyList<MarkerDto> Markers,
     IReadOnlyList<TradeDto> Trades,
     double? WinRate,
-    double? MaxDrawdown)
+    double? MaxDrawdown,
+    double? ClosedTradeNet,
+    double? OpenPositionProfit,
+    double? NetIncludingOpen)
 {
     public static StrategyDetails From(StrategyChart chart) => new(
         chart.Id,
@@ -61,7 +70,10 @@ public sealed record StrategyDetails(
         chart.Markers.Select(ApiMaps.Marker).ToArray(),
         (chart.Trades ?? []).Select(ApiMaps.Trade).ToArray(),
         chart.WinRate,
-        chart.MaxDrawdown);
+        chart.MaxDrawdown,
+        chart.ClosedTradeNet,
+        chart.OpenPositionProfit,
+        chart.NetIncludingOpen);
 }
 
 public sealed record TradeDto(
