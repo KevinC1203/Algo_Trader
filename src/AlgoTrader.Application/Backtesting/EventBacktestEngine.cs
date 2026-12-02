@@ -109,7 +109,7 @@ public sealed class EventBacktestEngine
             Settle(venue, context, bar, i);
         }
 
-        return new ResearchReport(BuildReport(strategy.Name, config, venue, aligned), precision);
+        return new ResearchReport(BuildReport(strategy.Name, config, venue, aligned, data.Primary.Instrument), precision);
     }
 
     private static void WalkPath(
@@ -229,7 +229,8 @@ public sealed class EventBacktestEngine
         string name,
         ResearchConfig config,
         SimulatedExecutionVenue venue,
-        IReadOnlyList<AlignedBar> aligned)
+        IReadOnlyList<AlignedBar> aligned,
+        Instrument instrument)
     {
         var trades = venue.Trades.ToArray();
         var equity = new List<EquityPoint>();
@@ -248,6 +249,16 @@ public sealed class EventBacktestEngine
         var grossProfit = trades.Where(trade => trade.Profit > 0).Sum(trade => trade.Profit);
         var grossLoss = trades.Where(trade => trade.Profit < 0).Sum(trade => -trade.Profit);
         var net = trades.Sum(trade => trade.Profit);
+        var open = 0d;
+        if (!venue.Position.IsFlat && aligned.Count > 0)
+        {
+            open = TradeMath.ProfitCurrency(
+                venue.Position.Side,
+                venue.Position.AveragePrice,
+                aligned[^1].Primary.Close,
+                venue.Position.Quantity,
+                instrument.PointValue);
+        }
         var backtestConfig = new BacktestConfig
         {
             InitialCapital = config.InitialCapital,
@@ -271,7 +282,10 @@ public sealed class EventBacktestEngine
             MaxDrawdown(equity),
             config.InitialCapital + net,
             trades.Count(trade => trade.Profit > 0),
-            trades.Count(trade => trade.Profit < 0));
+            trades.Count(trade => trade.Profit < 0))
+        {
+            OpenPositionProfit = open,
+        };
     }
 
     private static double MaxDrawdown(IReadOnlyList<EquityPoint> equity)

@@ -95,6 +95,15 @@ public sealed record BacktestReport(
     public int TradeCount => Trades.Count;
 
     public double WinRate => TradeCount == 0 ? 0 : (double)WinningTrades / TradeCount;
+
+    /// <summary>Sum of closed-trade profits. Same figure as <see cref="NetProfit"/>.</summary>
+    public double ClosedTradeNet => NetProfit;
+
+    /// <summary>Unrealized profit of a position still open on the last bar. Zero when the run ends flat.</summary>
+    public double OpenPositionProfit { get; init; }
+
+    /// <summary>Closed-trade net plus <see cref="OpenPositionProfit"/>.</summary>
+    public double NetIncludingOpen => NetProfit + OpenPositionProfit;
 }
 
 /// <summary>Several single-strategy reports merged onto one equity timeline.</summary>

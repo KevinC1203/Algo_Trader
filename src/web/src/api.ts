@@ -1,5 +1,6 @@
 import type {
   BacktestResult,
+  BarSource,
   FubonStatus,
   InputSpec,
   LoginBody,
@@ -119,11 +120,68 @@ export async function importStrategy(file: File, readOnly: boolean): Promise<{ i
   return { id: payload.id, name: payload.name ?? payload.id };
 }
 
-export async function rerunBacktest(id: string, settings: StudySettings, inputs: Record<string, number>): Promise<BacktestResult> {
+export function fetchBarSources(readOnly: boolean): Promise<BarSource[]> {
+  return read("/api/barsources", readOnly);
+}
+
+export function fetchBarSelection(strategyId: string, readOnly: boolean): Promise<{ strategyId: string; sourceId: string | null }> {
+  return read(`/api/strategies/${encodeURIComponent(strategyId)}/barsource`, readOnly);
+}
+
+export async function uploadBarFile(
+  file: File,
+  intervalMinutes: number,
+  readOnly: boolean,
+  streamIndex = 1,
+  sourceId?: string,
+): Promise<BarSource> {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("interval", String(intervalMinutes));
+  body.append("stream", String(streamIndex));
+  if (sourceId) {
+    body.append("sourceId", sourceId);
+  }
+  const response = await fetch("/api/barsources", {
+    method: "POST",
+    headers: accessHeaders(readOnly),
+    body,
+  });
+  const payload = (await response.json().catch(() => null)) as (BarSource & { error?: string }) | null;
+  if (!response.ok || !payload?.id) {
+    throw new ApiError(payload?.error ?? response.statusText, response.status);
+  }
+  return payload;
+}
+
+export async function loadBarPath(path: string, readOnly: boolean, intervalMinutes?: number): Promise<BarSource[]> {
+  const response = await fetch("/api/barsources/path", {
+    method: "POST",
+    headers: { ...accessHeaders(readOnly), "Content-Type": "application/json" },
+    body: JSON.stringify({ path, intervalMinutes: intervalMinutes ?? null, streamIndex: 1 }),
+  });
+  const payload = (await response.json().catch(() => null)) as { sources?: BarSource[]; error?: string } | null;
+  if (!response.ok || !payload?.sources) {
+    throw new ApiError(payload?.error ?? response.statusText, response.status);
+  }
+  return payload.sources;
+}
+
+export async function rerunBacktest(
+  id: string,
+  settings: StudySettings,
+  inputs: Record<string, number>,
+  barSourceId?: string,
+): Promise<BacktestResult> {
   const response = await fetch("/api/backtests", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ strategyId: id, settings, inputs }),
+    body: JSON.stringify({
+      strategyId: id,
+      settings,
+      inputs,
+      ...(barSourceId !== undefined ? { barSourceId } : {}),
+    }),
   });
   const body = (await response.json().catch(() => null)) as (BacktestResult & { error?: string }) | null;
   if (!response.ok || !body) {
@@ -132,8 +190,16 @@ export async function rerunBacktest(id: string, settings: StudySettings, inputs:
   return body;
 }
 
-export function fetchInputs(id: string, readOnly: boolean): Promise<StrategyInputs> {
-  return read(`/api/strategies/${encodeURIComponent(id)}/inputs`, readOnly);
+export async function fetchInputs(id: string, readOnly: boolean): Promise<StrategyInputs> {
+  const response = await fetch(`/api/strategies/${encodeURIComponent(id)}/inputs`, { headers: accessHeaders(readOnly) });
+  const payload = (await response.json().catch(() => null)) as (StrategyInputs & { error?: string }) | null;
+  if (response.status === 409 && payload?.runnable === false) {
+    return { runnable: false, inputs: payload.inputs ?? [] };
+  }
+  if (!response.ok || !payload) {
+    throw new ApiError(payload?.error ?? `${response.status} ${response.statusText}`, response.status);
+  }
+  return payload;
 }
 
 export async function runResearch(
@@ -153,6 +219,7 @@ export async function runResearch(
     stepMonths: number;
     monteCarloPaths: number;
     stressMultipliers: number[];
+    barSourceId?: string;
   },
   signal?: AbortSignal,
 ): Promise<ResearchResult> {

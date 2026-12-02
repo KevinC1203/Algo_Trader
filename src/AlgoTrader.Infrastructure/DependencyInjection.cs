@@ -30,21 +30,13 @@ public static class DependencyInjection
         services.Configure<FubonNeoOptions>(configuration.GetSection(FubonNeoOptions.SectionName));
         services.Configure<Pine2PyOptions>(configuration.GetSection(Pine2PyOptions.SectionName));
 
-        var databasePath = configuration["Storage:SqlitePath"];
-        if (string.IsNullOrWhiteSpace(databasePath))
-        {
-            databasePath = Path.Combine(AppContext.BaseDirectory, "data", "algotrader.db");
-        }
+        var databasePath = StoragePaths.SqliteDatabase(configuration);
 
         services.AddSingleton(new SqliteTickRecorder(databasePath));
         services.AddSingleton<ITickRecorder>(provider => provider.GetRequiredService<SqliteTickRecorder>());
         if (string.Equals(configuration["Storage:Provider"], "DuckDb", StringComparison.OrdinalIgnoreCase))
         {
-            var parquetRoot = configuration["Storage:ParquetRoot"];
-            if (string.IsNullOrWhiteSpace(parquetRoot))
-            {
-                parquetRoot = Path.Combine(AppContext.BaseDirectory, "data", "parquet");
-            }
+            var parquetRoot = StoragePaths.ParquetRoot(configuration);
 
             services.AddSingleton<IBarRepository>(new DuckDbParquetBarStore(parquetRoot));
         }
@@ -83,11 +75,7 @@ public static class DependencyInjection
         services.AddSingleton<EventBacktestEngine>();
         services.AddSingleton<ResearchOptimizer>();
         services.AddSingleton<IParameterOptimizer, GridParameterOptimizer>();
-        var researchPath = configuration["Storage:ResearchPath"];
-        if (string.IsNullOrWhiteSpace(researchPath))
-        {
-            researchPath = Path.Combine(AppContext.BaseDirectory, "data", "research");
-        }
+        var researchPath = StoragePaths.ResearchRoot(configuration);
 
         services.AddSingleton(new DuckDbResearchStore(researchPath));
         services.AddSingleton<IOptimizationResultWriter>(provider => provider.GetRequiredService<DuckDbResearchStore>());
@@ -126,6 +114,18 @@ public static class DependencyInjection
         services.AddSingleton<IMonitorAccessPolicy, HeaderMonitorAccessPolicy>();
         services.AddSingleton<SampleMarketLibrary>();
         services.AddSingleton<IMarketDataProvider, FubonNeoMarketDataProvider>();
+        services.AddSingleton<BarSourceLoader>();
+        services.AddSingleton<IBacktestBarLibrary>(provider =>
+        {
+            var library = new BacktestBarLibrary();
+            var directory = BarSourceLoader.ResolveSamplesDirectory(configuration["BarSources:Directory"]);
+            if (directory is not null)
+            {
+                provider.GetRequiredService<BarSourceLoader>().RegisterSamples(library, directory);
+            }
+
+            return library;
+        });
         services.AddSingleton<IStrategyCatalog, SampleStrategyCatalog>();
         return services;
     }

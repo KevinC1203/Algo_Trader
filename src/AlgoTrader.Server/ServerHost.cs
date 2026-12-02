@@ -54,7 +54,8 @@ public static class ServerHost
             return Results.Ok(new
             {
                 name = "AlgoTrader",
-                phase = 0,
+                phase = ProductInfo.Phase,
+                version = ProductInfo.Version,
                 market = health,
                 readOnly = IsReadOnly(policy, config, http),
             });
@@ -126,24 +127,42 @@ public static class ServerHost
         });
 
         ResearchEndpoints.Map(app);
+        BarSourceEndpoints.Map(app);
         FubonSessionEndpoints.Map(app);
         LiveTradingEndpoints.Map(app);
         LiveRuntimeEndpoints.Map(app);
         app.MapHub<LiveHub>("/hubs/live");
 
-        if (dist is not null)
-        {
-            app.MapFallbackToFile("index.html", new StaticFileOptions { FileProvider = new PhysicalFileProvider(dist) });
-        }
-        else
+        if (dist is null)
         {
             app.MapGet("/", () => Results.Ok(new
             {
                 name = "AlgoTrader",
-                phase = 0,
+                phase = ProductInfo.Phase,
+                version = ProductInfo.Version,
                 ui = "Frontend dist was not found. Run the Vite dev server in src/web or build it and set Frontend:DistPath.",
             }));
         }
+
+        // Static files are served above. This fallback must not swallow /api or the SignalR hub:
+        // an unknown API path is a 404, and a client route is index.html.
+        var spaRoot = dist;
+        app.MapFallback(async context =>
+        {
+            var path = context.Request.Path;
+            if (spaRoot is null || path.StartsWithSegments("/api") || path.StartsWithSegments("/hubs"))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    error = $"No route matches '{context.Request.Method} {path}'.",
+                });
+                return;
+            }
+
+            context.Response.ContentType = "text/html; charset=utf-8";
+            await context.Response.SendFileAsync(Path.Combine(spaRoot, "index.html"), context.RequestAborted);
+        });
 
         return app;
     }

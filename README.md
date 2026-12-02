@@ -62,5 +62,9 @@ Kevin's roadmap uses a different phase numbering than the notes below. Phase 0 i
 - With the full exports available (`ALGOTRADER_MC_SAMPLES` or `/tmp/mc-samples`), entry matching within one bar and one tick is TX_SX 22/22, OB 34/35, TX_EKel14 39/61. CI without those files still compiles the three studies.
 - Pine Script imports go through `pine2py ir` (format `pine2py-ir` version 1). The CLI path is `Pine2Py:Command`. A missing CLI returns a diagnostic instead of parsing Pine here.
 - The chart page lists trades and win rate / drawdown when the report has them, and can import `.txt`, `.el`, and `.pine`.
+- An import whose file name matches a built-in id (`OB.txt` → `ob`) is stored as `ob-import` (then `ob-import-2`, …). `GET /api/strategies/ob` stays the golden profile. `POST /api/backtests` with an unknown id returns 404.
+- Bar data for an imported backtest: `GET /api/barsources`, `POST /api/barsources` (multipart file plus `interval` minutes), `POST /api/barsources/path` (a file or a folder), and `PUT /api/strategies/{id}/barsource`. Set `ALGOTRADER_MC_SAMPLES` or `BarSources:Directory` to the MultiCharts export folder and the server lists `mc-ob`, `mc-tx-sx`, and `mc-tx-ekel14` (14 min plus 56 min). The embedded one-day 5-minute sample stays the default.
+- TX_EKel14 full-report net −1,788,200 includes open trade 61 (−3,852,800). Closed-trade net is +2,064,600, which is what MC and PL2CS compare. Strategy and backtest payloads expose `closedTradeNet`, `openPositionProfit`, and `netIncludingOpen` next to `netProfit`.
+- `/api/health` reports `phase` and `version` from the assembly version. The major component is the current phase (5).
 
 IOG fills, DLL calls, live Fubon order routing, and Telegram delivery are still behind the existing ports.

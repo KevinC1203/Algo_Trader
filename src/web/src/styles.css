@@ -202,7 +202,10 @@ h2, h3 { font-size: 14px; color: var(--muted); }
 .research-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
 .research label, .range-row, .preset-row { margin-bottom: var(--space-2); }
 .research label input, .research label select { margin-left: auto; width: 140px; }
+.research label.stack { flex-direction: column; align-items: stretch; }
+.research label.stack select, .research label.stack input { width: 100%; margin-left: 0; }
 .combo-count { margin: 0 0 var(--space-2); color: var(--up); }
+.hint { margin: 0 0 var(--space-2); color: var(--muted); font-size: var(--text-sm); }
 .research-message { color: var(--text); font-size: var(--text-md); }
 .live-runtime-panel { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .live-runtime-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); margin: var(--space-2) 0; }

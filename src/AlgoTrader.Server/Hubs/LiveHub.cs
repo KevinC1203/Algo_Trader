@@ -30,6 +30,9 @@ public sealed class LiveHub : Hub
             name = chart.Name,
             status = chart.Status,
             netProfit = chart.ReportedNetProfit,
+            closedTradeNet = chart.ClosedTradeNet,
+            openPositionProfit = chart.OpenPositionProfit,
+            netIncludingOpen = chart.NetIncludingOpen,
             readOnly,
         });
     }
