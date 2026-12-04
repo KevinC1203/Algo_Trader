@@ -1,0 +1,3 @@
+[submodule "external/PL2CS"]
+	path = external/PL2CS
+	url = https://github.com/KevinC1203/PL2CS.git

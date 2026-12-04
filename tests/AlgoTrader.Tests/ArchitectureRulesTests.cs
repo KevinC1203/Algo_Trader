@@ -12,7 +12,7 @@ public class ArchitectureRulesTests
         var refs = ProjectReferences(root);
         Assert.Empty(refs["AlgoTrader.Domain"]);
         Assert.Equal(["AlgoTrader.Domain"], refs["AlgoTrader.Application"]);
-        Assert.Equal(["AlgoTrader.Application"], refs["AlgoTrader.Infrastructure"]);
+        Assert.Equal(["AlgoTrader.Application", "PL2CS.Runtime"], refs["AlgoTrader.Infrastructure"]);
         Assert.Equal(["AlgoTrader.Infrastructure"], refs["AlgoTrader.Server"]);
         Assert.Equal(["AlgoTrader.Server"], refs["AlgoTrader.Desktop"]);
     }

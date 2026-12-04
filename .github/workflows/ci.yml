@@ -9,6 +9,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch private PL2CS submodule
+        env:
+          PL2CS_READ_TOKEN: ${{ secrets.PL2CS_READ_TOKEN }}
+        run: |
+          if [ -z "${PL2CS_READ_TOKEN}" ]; then
+            echo "Repository secret PL2CS_READ_TOKEN is required. Create a fine-grained PAT with Contents: Read on KevinC1203/PL2CS."
+            exit 1
+          fi
+          git -c "url.https://x-access-token:${PL2CS_READ_TOKEN}@github.com/KevinC1203/PL2CS.insteadOf=https://github.com/KevinC1203/PL2CS" submodule update --init -- external/PL2CS
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
