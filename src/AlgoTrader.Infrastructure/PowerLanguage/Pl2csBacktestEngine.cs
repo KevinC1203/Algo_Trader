@@ -1,11 +1,12 @@
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Domain.Backtest;
 using AlgoTrader.Domain.Market;
+using AlgoTrader.Infrastructure.PineScript;
 
 namespace AlgoTrader.Infrastructure.PowerLanguage;
 
 /// <summary>
-/// Sends a <see cref="Pl2csHostedStrategy"/> through PL2CS's engine.
+/// Sends a PL2CS study through PL2CS's engine and a Pine study through pine2py when the CLI is installed.
 /// Every other <see cref="IStrategy"/> stays on <see cref="AlgoTrader.Application.Backtesting.BacktestEngine"/>.
 /// </summary>
 public sealed class Pl2csBacktestEngine : IBacktestEngine
@@ -22,6 +23,11 @@ public sealed class Pl2csBacktestEngine : IBacktestEngine
         if (strategy is Pl2csHostedStrategy hosted)
         {
             return hosted.RunPl2cs(data, config);
+        }
+
+        if (strategy is Pine2PyHostedStrategy pine && pine.TryRun(data, config, out var report))
+        {
+            return report;
         }
 
         return _barClose.Run(strategy, data, config);

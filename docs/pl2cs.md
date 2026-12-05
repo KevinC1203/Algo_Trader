@@ -8,7 +8,7 @@ PowerLanguage studies compile with [PL2CS](https://github.com/KevinC1203/PL2CS) 
 | --- | --- |
 | Repository | `https://github.com/KevinC1203/PL2CS.git` (private) |
 | Submodule path | `external/PL2CS` |
-| Commit | `2fcba9a5cf45287212ce3fb6b5be5be708d84520` (`2fcba9a` on `main`) |
+| Commit | `d7de46d64832844a3fbe7b60b71918e3f1fd39db` (`d7de46d` on `main`) |
 
 `AlgoTrader.Infrastructure` project-references `external/PL2CS/src/PL2CS.Runtime/PL2CS.Runtime.csproj`. That project references `PL2CS.Core`. Both projects are also in `AlgoTrader.slnx`, so a Release build of the solution compiles them as Release. A project reference that is not in the solution is built as Debug. The Roslyn compiler and the 522-function runtime come in with the reference.
 
@@ -31,7 +31,7 @@ Conversion into PL2CS:
 - `BacktestConfig.MaxEntriesPerDirection` is copied.
 - `MinBarsBack` is 50, the MultiCharts signal default, unless a test sets `Pl2csHostedStrategy.SpecifiedMaxBarsBack` (TX_EKel14's workbook property is 300; the `.el` file does not contain it).
 - PL2CS at this commit has no slippage or transaction-tax field. Fill prices stay the engine's prices. The mapper subtracts `SlippagePoints * point value * quantity * 2` and `TransactionTaxRate * point value * quantity * (entry + exit)` from the reported profit. Slippage does not change which orders fill.
-- Data3 and later throw. `OnBarClose` throws: a live runner has to go through a broker port later, not the bar-close interpreter.
+- Data3 and later throw. `OnBarClose` opens a `LiveSession` (`Mode=BarClose`, `StopMode=Local`, timezone `Asia/Taipei` when the bar offset is UTC+8) and submits each `OrderIntent` on the strategy context. Paper trading and `SimulatedExecutionVenue` work those intents. `RecordPaperFill` stores a fill on the session and does not change the theoretical position. Nothing in this path calls Fubon.
 
 `input:` / `inputs:` values are listed on `PowerLanguageCompilation.Inputs`. `CreateWithInputs` writes each override onto the PL2CS variable's initial value before the engine reloads it. Names that are not inputs are ignored.
 
@@ -50,7 +50,7 @@ git checkout cursor/pl2cs-integration
 git submodule update --init external/PL2CS
 ```
 
-`git submodule update` checks out `2fcba9a5cf45287212ce3fb6b5be5be708d84520`. Confirm with:
+`git submodule update` checks out `d7de46d64832844a3fbe7b60b71918e3f1fd39db`. Confirm with:
 
 ```bat
 git -C external\PL2CS rev-parse HEAD
@@ -65,7 +65,7 @@ git submodule update --init external/PL2CS
 
 ## CI
 
-`.github/workflows/ci.yml` checks out Algo_Trader with the default `GITHUB_TOKEN`, then fetches only this submodule. Add a repository secret named `PL2CS_READ_TOKEN`: a fine-grained PAT with Contents: Read on `KevinC1203/PL2CS`. The workflow fails with that name in the log when the secret is missing. The token is not printed.
+`.github/workflows/ci.yml` checks out Algo_Trader with the default `GITHUB_TOKEN`, then fetches `external/PL2CS` and `external/pine2py`. Add one repository secret named `PL2CS_READ_TOKEN`: a fine-grained PAT with Contents: Read on both `KevinC1203/PL2CS` and `KevinC1203/pine2py`. The workflow uses that token for both submodules, then `pip install -e external/pine2py`. It fails with that name in the log when the secret is missing. The token is not printed.
 
 The frontend job does not need the submodule.
 

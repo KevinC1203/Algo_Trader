@@ -11,8 +11,12 @@ using PlContext = PL2CS.Runtime.StrategyContext;
 namespace AlgoTrader.Infrastructure.PowerLanguage;
 
 /// <summary>
-/// AlgoTrader <see cref="IStrategy"/> whose backtest is PL2CS's
-/// <c>BacktestEngine.Run</c>. Bar-close <see cref="OnBarClose"/> is not the fill path.
+/// AlgoTrader <see cref="IStrategy"/> for a PL2CS study.
+/// A full backtest uses PL2CS <c>BacktestEngine.Run</c>, which is a warmup of
+/// <see cref="PL2CS.Runtime.LiveSession"/> plus <c>Complete</c>.
+/// <see cref="OnBarClose"/> feeds that same session one bar at a time and submits
+/// the returned intents on the strategy context, so paper trading and
+/// <c>SimulatedExecutionVenue</c> can work them. Those intents are not sent to Fubon.
 /// </summary>
 public sealed class Pl2csHostedStrategy : StrategyBase
 {
@@ -27,6 +31,9 @@ public sealed class Pl2csHostedStrategy : StrategyBase
     private readonly Func<PlContext, PlStrategy> _factory;
     private readonly IReadOnlyList<StrategyParameter> _inputs;
     private readonly Dictionary<string, double> _overrides;
+    private PL2CS.Runtime.LiveSession? _session;
+    private DateTimeOffset? _lastPrimary;
+    private DateTimeOffset? _lastSecondary;
 
     public Pl2csHostedStrategy(
         string name,
@@ -55,9 +62,42 @@ public sealed class Pl2csHostedStrategy : StrategyBase
     /// </summary>
     internal int? SpecifiedMaxBarsBack { get; set; }
 
-    public override void OnBarClose(IStrategyContext context) =>
-        throw new NotSupportedException(
-            $"'{Name}' was compiled by PL2CS. Run it through IBacktestEngine so PL2CS fills the orders.");
+    public override void OnInit(IStrategyContext context) => EnsureSession(context);
+
+    public override void OnBarClose(IStrategyContext context)
+    {
+        var session = EnsureSession(context);
+        if (context.DataStreamCount >= 2)
+        {
+            var secondary = context.Bar(2);
+            if (_lastSecondary != secondary.Timestamp)
+            {
+                _lastSecondary = secondary.Timestamp;
+                Submit(context, session.OnBar("Data2", ToLiveBar(secondary)));
+            }
+        }
+
+        var primary = context.Bar(1);
+        if (_lastPrimary == primary.Timestamp)
+        {
+            return;
+        }
+
+        _lastPrimary = primary.Timestamp;
+        Submit(context, session.OnBar("Data1", ToLiveBar(primary)));
+    }
+
+    /// <summary>Records a paper fill on the live session. It does not move PL2CS's theoretical position and it does not call Fubon.</summary>
+    public void RecordPaperFill(DateTimeOffset time, double price, int quantity, string intentId = "")
+    {
+        _session?.OnFill(new PL2CS.Runtime.FillReport
+        {
+            IntentId = intentId,
+            Price = PL2CS.Runtime.LiveJson.Dec(price),
+            Qty = quantity.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Time = time.ToString("yyyy-MM-dd'T'HH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture),
+        });
+    }
 
     internal BacktestReport RunPl2cs(MultiDataSeries data, BacktestConfig config)
     {
@@ -94,6 +134,105 @@ public sealed class Pl2csHostedStrategy : StrategyBase
         }, instrument, bars1, bars2);
         return Pl2csReportMapper.Map(Name, data, config, result);
     }
+
+    private PL2CS.Runtime.LiveSession EnsureSession(IStrategyContext context)
+    {
+        if (_session is not null)
+        {
+            return _session;
+        }
+
+        var tick = context.Instrument.TickSize;
+        var offset = context.Time.Offset;
+        var offsetText = (offset < TimeSpan.Zero ? "-" : "+") + offset.Duration().ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var session = new PL2CS.Runtime.LiveSession(ctx =>
+        {
+            var strategy = _factory(ctx);
+            ApplyInputs(ctx);
+            return strategy;
+        });
+        var series = new List<PL2CS.Runtime.SeriesSpec> { new("Data1", "1", context.Instrument.Symbol) };
+        if (context.DataStreamCount >= 2)
+        {
+            series.Add(new PL2CS.Runtime.SeriesSpec("Data2", "1", context.Instrument.Symbol));
+        }
+
+        session.Initialize(new PL2CS.Runtime.LiveConfig
+        {
+            StrategyId = Name,
+            Symbols = [context.Instrument.Symbol],
+            Series = series,
+            Mode = "BarClose",
+            PointValue = PL2CS.Runtime.LiveJson.Dec(context.Instrument.PointValue),
+            SessionTemplateId = "calendar-day",
+            StopMode = "Local",
+            TimeOffset = offsetText,
+            Timezone = offset == TimeSpan.FromHours(8) ? "Asia/Taipei" : null,
+            TickSize = PL2CS.Runtime.LiveJson.Dec(tick),
+            PriceScale = PL2CS.Runtime.LiveJson.Dec(tick == 1d ? 1d : 100d),
+            MinMove = PL2CS.Runtime.LiveJson.Dec(tick == 1d ? 1d : tick * 100d),
+            MinBarsBack = MultiChartsDefaultMinBarsBack,
+            SpecifiedMaxBarsBack = SpecifiedMaxBarsBack,
+            MaxEntriesPerDirection = Math.Max(1, context.MaxEntriesPerDirection),
+            RecalculateOnData2Close = context.DataStreamCount >= 2,
+        });
+        _session = session;
+        return session;
+    }
+
+    private static void Submit(IStrategyContext context, IReadOnlyList<PL2CS.Runtime.LiveIntent> intents)
+    {
+        foreach (var intent in intents)
+        {
+            if (intent is not PL2CS.Runtime.OrderIntent order)
+            {
+                continue;
+            }
+
+            if (!PL2CS.Runtime.LiveJson.TryQty(order.Qty, out var qtyDecimal, out _))
+            {
+                continue;
+            }
+
+            var quantity = Math.Max(1, (int)decimal.Truncate(qtyDecimal));
+            var stop = PL2CS.Runtime.LiveJson.Num(order.StopPrice);
+            var limit = PL2CS.Runtime.LiveJson.Num(order.Price);
+            var request = order.Timing.Equals("ThisBarClose", StringComparison.OrdinalIgnoreCase)
+                ? OrderRequest.ThisBarOnClose()
+                : order.OrderType switch
+                {
+                    "Stop" => OrderRequest.NextBarStop(stop),
+                    "Limit" => OrderRequest.NextBarLimit(limit),
+                    _ => OrderRequest.NextBarMarket(),
+                };
+            var signal = string.IsNullOrWhiteSpace(order.OrderName) ? order.Action : order.OrderName;
+            switch (order.Action)
+            {
+                case "Buy":
+                    context.Buy(signal, quantity, request);
+                    break;
+                case "Sell":
+                    context.Sell(signal, quantity, request);
+                    break;
+                case "SellShort":
+                    context.SellShort(signal, quantity, request);
+                    break;
+                case "BuyToCover":
+                    context.BuyToCover(signal, quantity, request);
+                    break;
+            }
+        }
+    }
+
+    private static PL2CS.Runtime.LiveBar ToLiveBar(Bar bar) => new()
+    {
+        Time = bar.Timestamp.ToString("yyyy-MM-dd'T'HH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture),
+        Open = PL2CS.Runtime.LiveJson.Dec(bar.Open),
+        High = PL2CS.Runtime.LiveJson.Dec(bar.High),
+        Low = PL2CS.Runtime.LiveJson.Dec(bar.Low),
+        Close = PL2CS.Runtime.LiveJson.Dec(bar.Close),
+        Volume = PL2CS.Runtime.LiveJson.Dec(bar.Volume),
+    };
 
     private void ApplyInputs(PlContext context)
     {

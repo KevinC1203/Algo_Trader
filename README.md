@@ -55,6 +55,16 @@ Details, including how the sample files map onto trade-list columns, are in [doc
 
 Kevin's roadmap uses a different phase numbering than the notes below. Phase 0 is the layered shell (ports, DI, architecture tests, CI, WebView2, a chart of Fubon-shaped 1-minute bars). Phase 1 is the data layer: session-aligned synthesis, a throttled historical download plan, reconnect gap fill, and a DuckDB + Parquet bar store. The PowerLanguage work described under "Phase 1" further down landed ahead of that data layer. Live Fubon login still needs Kevin's credentials. See [AGENTS.md](AGENTS.md).
 
+## What runs today
+
+| | Backtest report | Paper trading | Live broker orders |
+| --- | --- | --- | --- |
+| Native C# `IStrategy` | Bar-close engine and the event venue | Desired orders go to the paper coordinator | Waits on a Fubon venue |
+| PowerLanguage (PL2CS `d7de46d`) | PL2CS engine, mapped to `BacktestReport` | `OnBarClose` submits `LiveSession` intents to the paper book | Not sent. There is no Fubon order venue yet |
+| Pine (`pine2py` `6a55a2a`, IR v1) | `pine2py backtest` when the CLI is installed, mapped to `BacktestReport` | IR `strategy.entry` / `strategy.close` submit paper orders | Not sent. `pine2py live-replay` prints the shared v1 intents |
+
+`PowerLanguage:Engine=Legacy` keeps the Batch-1 interpreter. Details are in [docs/pl2cs.md](docs/pl2cs.md) and [docs/pine2py.md](docs/pine2py.md).
+
 ## Phase 1
 
 - SQLite bars and ticks, plus a MultiCharts CSV importer. `AggregateMinutes` builds 14-minute and 56-minute bars locally.

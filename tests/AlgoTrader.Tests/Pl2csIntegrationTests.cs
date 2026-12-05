@@ -64,8 +64,10 @@ public class Pl2csIntegrationTests
         var native = engine.Run(new DemoHoldStrategy(), data, new BacktestConfig());
         Assert.NotEmpty(native.Trades);
 
-        Assert.Throws<NotSupportedException>(() =>
-            new BacktestEngine(new MultiDataSynchronizer()).Run(compiled.CreateStrategy!(), data, new BacktestConfig()));
+        var hosted = Assert.IsType<Pl2csHostedStrategy>(compiled.CreateStrategy());
+        var barClose = new BacktestEngine(new MultiDataSynchronizer()).Run(hosted, data, new BacktestConfig());
+        Assert.True(barClose.Orders.Count + barClose.Fills.Count > 0);
+        hosted.RecordPaperFill(data.Primary.Bars[^1].Timestamp, data.Primary.Bars[^1].Close, 1);
     }
 
     [Fact]

@@ -52,7 +52,15 @@ public sealed class Pine2PyScriptImporter : IPineScriptImporter
             }
 
             var json = await File.ReadAllTextAsync(irPath, cancellationToken);
-            return await ImportIrAsync(json, Path.GetFileNameWithoutExtension(request.FileName), cancellationToken);
+            var imported = await ImportIrAsync(json, Path.GetFileNameWithoutExtension(request.FileName), cancellationToken);
+            if (!imported.Success || imported.CreateStrategy is null)
+            {
+                return imported;
+            }
+
+            var title = imported.Name ?? Path.GetFileNameWithoutExtension(request.FileName);
+            Func<IStrategy> create = () => new Pine2PyHostedStrategy(title, request.Content, _options, json);
+            return new StrategyImportResult(true, imported.StrategyId, title, imported.Diagnostics, create);
         }
         finally
         {
@@ -77,6 +85,13 @@ public sealed class Pine2PyScriptImporter : IPineScriptImporter
             if (!root.TryGetProperty("format", out var format) || format.GetString() != "pine2py-ir")
             {
                 return Task.FromResult(StrategyImportResult.Failed(["JSON is not a pine2py-ir document."]));
+            }
+
+            if (root.TryGetProperty("irVersion", out var irVersion) &&
+                irVersion.ValueKind == JsonValueKind.Number &&
+                irVersion.GetInt32() != 1)
+            {
+                return Task.FromResult(StrategyImportResult.Failed([$"pine2py IR version {irVersion.GetInt32()} is not supported. This host reads irVersion 1."]));
             }
 
             var title = name;
