@@ -144,6 +144,49 @@ h2, h3 { font-size: 14px; color: var(--muted); }
 }
 .trades th, .research-results th { color: var(--muted); font-weight: 600; }
 
+.import-dock {
+  flex: none;
+  width: 40px;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.import-dock.open { width: min(320px, 28vw); }
+.import-dock-toggle {
+  writing-mode: vertical-rl;
+  align-self: stretch;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  letter-spacing: 0.08em;
+}
+.import-dock.open .import-dock-toggle { writing-mode: horizontal-tb; }
+.import-dock-body {
+  overflow: auto;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.import-dock-body h2, .import-dock-body h3 { margin: 0; font-size: var(--text-md); }
+.import-dock-body label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: var(--text-sm); }
+.import-dock-body input, .import-dock-body select, .import-dock-body textarea {
+  width: 100%;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.import-source textarea { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
+.import-errors { margin: 0; padding-left: 1.1rem; color: var(--down); font-size: var(--text-sm); }
+.import-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.import-list li { display: flex; gap: var(--space-2); align-items: stretch; }
+.import-list li button:first-child { flex: 1; text-align: left; display: flex; flex-direction: column; }
+
 .sidebar {
   width: 320px;
   overflow: auto;

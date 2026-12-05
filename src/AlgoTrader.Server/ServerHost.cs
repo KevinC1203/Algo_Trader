@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Application.Charts;
 using AlgoTrader.Application.Market;
+using AlgoTrader.Application.PowerLanguage;
 using AlgoTrader.Domain.Market;
 using AlgoTrader.Infrastructure;
 using AlgoTrader.Infrastructure.Monitoring;
@@ -10,6 +11,8 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.FileProviders;
 
 namespace AlgoTrader.Server;
+
+public sealed record StrategyImportBody(string? Name, string? Symbol, string? Timeframe, string? Language, string? FileName, string? Source);
 
 public static class ServerHost
 {
@@ -102,27 +105,60 @@ public static class ServerHost
 
         app.MapPost("/api/strategies/import", async (HttpRequest request, IStrategyCatalog catalog) =>
         {
-            if (!request.HasFormContentType)
+            StrategyImportRequest body;
+            if (request.HasFormContentType)
             {
-                return Results.BadRequest(new { error = "Send the study as multipart form data." });
+                var form = await request.ReadFormAsync();
+                var file = form.Files.GetFile("file");
+                if (file is null || file.Length == 0)
+                {
+                    return Results.BadRequest(new { error = "請選擇 .pine、.pla、.els、.el 或 .txt。", diagnostics = Array.Empty<string>() });
+                }
+
+                using var reader = new StreamReader(file.OpenReadStream());
+                var content = await reader.ReadToEndAsync();
+                body = new StrategyImportRequest(
+                    file.FileName,
+                    content,
+                    form["name"].ToString(),
+                    form["symbol"].ToString(),
+                    form["timeframe"].ToString(),
+                    form["language"].ToString());
+            }
+            else
+            {
+                var dto = await request.ReadFromJsonAsync<StrategyImportBody>();
+                if (dto is null || string.IsNullOrWhiteSpace(dto.Source))
+                {
+                    return Results.BadRequest(new { error = "請貼上或上傳策略原文。", diagnostics = Array.Empty<string>() });
+                }
+
+                body = new StrategyImportRequest(dto.FileName ?? "", dto.Source, dto.Name, dto.Symbol, dto.Timeframe, dto.Language);
             }
 
-            var form = await request.ReadFormAsync();
-            var file = form.Files.GetFile("file");
-            if (file is null || file.Length == 0)
-            {
-                return Results.BadRequest(new { error = "Choose a .txt, .el, or .pine file." });
-            }
-
-            using var reader = new StreamReader(file.OpenReadStream());
-            var content = await reader.ReadToEndAsync();
-            var imported = await catalog.ImportAsync(new AlgoTrader.Application.PowerLanguage.StrategyImportRequest(file.FileName, content));
+            var imported = await catalog.ImportAsync(body);
             if (!imported.Success)
             {
-                return Results.BadRequest(new { error = string.Join(" ", imported.Diagnostics) });
+                return Results.BadRequest(new
+                {
+                    error = imported.Diagnostics.FirstOrDefault() ?? "策略無法編譯。",
+                    diagnostics = imported.Diagnostics,
+                });
             }
 
             return Results.Ok(new { id = imported.StrategyId, name = imported.Name, diagnostics = imported.Diagnostics });
+        });
+
+        app.MapDelete("/api/strategies/{id}", (string id, IStrategyCatalog catalog) =>
+        {
+            if (catalog.TryDeleteImported(id))
+            {
+                return Results.Ok(new { id });
+            }
+
+            return catalog.List().Any(chart => chart.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+                ? Results.BadRequest(new { error = "內建策略不能刪除。" })
+                : Results.NotFound(new { error = "找不到策略。" });
         });
 
         ResearchEndpoints.Map(app);

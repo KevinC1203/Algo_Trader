@@ -22,6 +22,12 @@ export class ApiError extends Error {
   }
 }
 
+export class ImportFailure extends Error {
+  constructor(message: string, readonly lines: string[]) {
+    super(message);
+  }
+}
+
 function accessHeaders(readOnly: boolean): HeadersInit {
   return readOnly ? { "X-AlgoTrader-Access": "read-only" } : {};
 }
@@ -102,6 +108,36 @@ export function fetchMarketBars(symbol: string, transform: string, interval: num
     interval: String(interval),
   });
   return read(`/api/market/bars?${query.toString()}`, readOnly);
+}
+
+export async function importStrategyText(body: {
+  name: string;
+  symbol: string;
+  timeframe: string;
+  language: string;
+  fileName: string;
+  source: string;
+}): Promise<{ id: string; name: string }> {
+  const response = await fetch("/api/strategies/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = (await response.json().catch(() => null)) as { id?: string; name?: string; error?: string; diagnostics?: string[] } | null;
+  if (!response.ok || !payload?.id) {
+    const lines = payload?.diagnostics?.filter((line) => line.length > 0) ?? [];
+    const message = payload?.error ?? response.statusText;
+    throw new ImportFailure(message, lines.length > 0 ? lines : [message]);
+  }
+  return { id: payload.id, name: payload.name ?? payload.id };
+}
+
+export async function deleteStrategy(id: string): Promise<void> {
+  const response = await fetch(`/api/strategies/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(payload?.error ?? response.statusText, response.status);
+  }
 }
 
 export async function importStrategy(file: File, readOnly: boolean): Promise<{ id: string; name: string }> {

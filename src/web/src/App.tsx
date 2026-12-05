@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
+import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
 import { ChartPane, type ChartThemeName } from "./ChartPane";
 import { LoginScreen, type FubonStatus } from "./LoginScreen";
 import { ChartDesk } from "./ChartDesk";
 import { ResearchPanel } from "./ResearchPanel";
+import { StrategyImportDock } from "./StrategyImportDock";
 import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
 
 const narrowQuery = "(max-width: 800px)";
@@ -214,22 +215,6 @@ export function App() {
   const chartBars = showingMarket ? marketBars : (details?.bars ?? []);
   const chartMarkers = showingMarket ? [] : (details?.markers ?? []);
 
-  async function onImport(file: File) {
-    if (readOnly) {
-      return;
-    }
-    setError("");
-    try {
-      const imported = await importStrategy(file, readOnly);
-      const rows = await fetchStrategies(readOnly);
-      setStrategies(rows);
-      setSelectedId(imported.id);
-      setMode("strategy");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Import failed.");
-    }
-  }
-
   function applyBacktest(result: BacktestResult) {
     setDetails((current) =>
       current
@@ -328,22 +313,6 @@ export function App() {
                     <p>{details?.description || details?.windowNote}</p>
                     {details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
                     {details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
-                    {!readOnly && (
-                      <label className="import">
-                        Import
-                        <input
-                          type="file"
-                          accept=".txt,.el,.pine"
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            event.target.value = "";
-                            if (file) {
-                              void onImport(file);
-                            }
-                          }}
-                        />
-                      </label>
-                    )}
                   </footer>
                   <ResearchPanel
                     strategyId={selected.id}
@@ -357,6 +326,34 @@ export function App() {
           )}
           {progress && <p className="research-message">{progress}</p>}
         </main>
+        <StrategyImportDock
+          strategies={strategies}
+          selectedId={selectedId}
+          readOnly={readOnly}
+          onImported={(id) => {
+            localStorage.setItem(`algotrader.desk.${id}`, "description");
+            void fetchStrategies(readOnly).then((rows) => {
+              setStrategies(rows);
+              setSelectedId(id);
+              setMode("strategy");
+            });
+          }}
+          onSelect={(id) => {
+            localStorage.setItem(`algotrader.desk.${id}`, "description");
+            setSelectedId(id);
+            setMode("strategy");
+          }}
+          onDeleted={(id) => {
+            void fetchStrategies(readOnly).then((rows) => {
+              setStrategies(rows);
+              if (selectedId === id) {
+                setSelectedId("");
+                setMode("market");
+                setDetails(null);
+              }
+            });
+          }}
+        />
         <aside className="sidebar">
           <h2>Bars</h2>
           <div className="bar-types">

@@ -131,20 +131,29 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
 
     public async Task<StrategyImportResult> ImportAsync(StrategyImportRequest request, CancellationToken cancellationToken = default)
     {
-        var importer = _importers.FirstOrDefault(candidate => candidate.CanImport(request.FileName));
-        if (importer is null)
+        if (string.IsNullOrWhiteSpace(request.Content))
         {
-            return StrategyImportResult.Failed([$"No importer accepts '{request.FileName}'. Use .txt, .el, or .pine."]);
+            return StrategyImportResult.Failed(["請貼上或上傳策略原文。"]);
         }
 
-        var imported = await importer.ImportAsync(request, cancellationToken);
+        var fileName = StrategyImportNames.ResolveFileName(request.FileName, request.Language, request.Content);
+        var normalized = request with { FileName = fileName };
+        var importer = _importers.FirstOrDefault(candidate => candidate.CanImport(fileName));
+        if (importer is null)
+        {
+            return StrategyImportResult.Failed([$"沒有匯入器接受 '{fileName}'。請用 .pine、.pla、.els、.el 或 .txt。"]);
+        }
+
+        var imported = await importer.ImportAsync(normalized, cancellationToken);
         if (!imported.Success || imported.CreateStrategy is null || imported.StrategyId is null)
         {
             return imported;
         }
 
-        var chart = RunImported(imported.StrategyId, imported.Name ?? imported.StrategyId, imported.CreateStrategy, imported.CreateWithInputs);
-        if (request.FileName.EndsWith(".pine", StringComparison.OrdinalIgnoreCase))
+        var id = string.IsNullOrWhiteSpace(request.Name) ? imported.StrategyId : StrategyImportNames.Slug(request.Name);
+        var displayName = string.IsNullOrWhiteSpace(request.Name) ? imported.Name ?? id : request.Name.Trim();
+        var chart = RunImported(id, displayName, imported.CreateStrategy, imported.CreateWithInputs, request.Symbol, request.Timeframe);
+        if (fileName.EndsWith(".pine", StringComparison.OrdinalIgnoreCase))
         {
             RememberPineSource(chart.Id, request.Content);
         }
@@ -157,7 +166,30 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             _importedInputs[chart.Id] = (imported.CreateWithInputs?.Invoke(new Dictionary<string, double>()) ?? imported.CreateStrategy()).Parameters;
         }
 
-        return imported;
+        return imported with { StrategyId = chart.Id, Name = chart.Name };
+    }
+
+    public bool TryDeleteImported(string strategyId)
+    {
+        if (string.IsNullOrWhiteSpace(strategyId))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            var key = _importedFactories.Keys.FirstOrDefault(item => item.Equals(strategyId, StringComparison.OrdinalIgnoreCase));
+            if (key is null)
+            {
+                return false;
+            }
+
+            _imported.RemoveAll(chart => chart.Id.Equals(key, StringComparison.OrdinalIgnoreCase));
+            _importedFactories.Remove(key);
+            _importedInputs.Remove(key);
+            _pineSources.Remove(key);
+            return true;
+        }
     }
 
     private IReadOnlyList<StrategyChart> Build()
@@ -209,18 +241,26 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             Pair(_library.TradeLegs.Where(leg => leg.Strategy.Equals(profile.Name, StringComparison.OrdinalIgnoreCase)).ToArray()));
     }
 
-    private StrategyChart RunImported(string id, string name, Func<IStrategy> create, Func<IReadOnlyDictionary<string, double>, IStrategy>? withInputs)
+    private StrategyChart RunImported(
+        string id,
+        string name,
+        Func<IStrategy> create,
+        Func<IReadOnlyDictionary<string, double>, IStrategy>? withInputs,
+        string? symbol,
+        string? timeframe)
     {
         var bars = _library.File("tx-5min-20241029.csv");
         var report = _engine.Run((withInputs ?? (_ => create()))(new Dictionary<string, double>()), DemoData(), new BacktestConfig());
+        var displaySymbol = string.IsNullOrWhiteSpace(symbol) ? "TXF" : symbol.Trim();
+        var displayTime = string.IsNullOrWhiteSpace(timeframe) ? "1 min" : timeframe.Trim();
         return new StrategyChart(
             id,
             name,
-            SampleMarketLibrary.Symbol,
-            "5 min",
+            displaySymbol,
+            displayTime,
             "imported",
             "Imported",
-            "Imported study, run on the 2024-10-29 TX day session.",
+            $"{name}，{displaySymbol} {displayTime}。回測使用內建 TX 日盤樣本。",
             report.NetProfit,
             report.TradeCount,
             "Backtest of the imported study on the sample session.",
