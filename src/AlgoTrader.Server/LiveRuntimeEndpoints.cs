@@ -134,7 +134,8 @@ public static class LiveRuntimeEndpoints
         int MaxPosition = 0,
         int MaxOrdersPerMinute = 0,
         double MaxDailyLoss = 0,
-        string? Account = null)
+        string? Account = null,
+        string? StudySource = null)
     {
         public TickLiveStart ToRequest(LiveTradingOptions options)
         {
@@ -185,7 +186,8 @@ public static class LiveRuntimeEndpoints
                 MaxPosition,
                 MaxOrdersPerMinute,
                 MaxDailyLoss,
-                Account);
+                Account,
+                StudySource);
         }
     }
 }

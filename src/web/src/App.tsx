@@ -295,56 +295,65 @@ export function App() {
           ) : (
             <div className="chart-host empty">Loading chart…</div>
           )}
-          <footer className="chart-note">
-            <div>
-              <strong>{showingMarket ? `TX~ ${barType.label}` : (details?.name ?? "Strategy")}</strong>
-              <span>{showingMarket ? "Session aligned" : details?.status}</span>
-            </div>
-            <p>
-              {showingMarket
-                ? approximated
+          {showingMarket && (
+            <footer className="chart-note">
+              <div>
+                <strong>{`TX~ ${barType.label}`}</strong>
+                <span>Session aligned</span>
+              </div>
+              <p>
+                {approximated
                   ? "No tick archive yet. Tick, volume, and range bars use one print per 1-minute close."
-                  : smoke || "Local 1-minute sample shaped like the Fubon feed."
-                : details?.windowNote}
-            </p>
-            {!showingMarket && details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
-            {!showingMarket && details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
-            {!readOnly && (
-              <label className="import">
-                Import
-                <input
-                  type="file"
-                  accept=".txt,.el,.pine"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (file) {
-                      void onImport(file);
-                    }
-                  }}
-                />
-              </label>
-            )}
-          </footer>
+                  : smoke || "Local 1-minute sample shaped like the Fubon feed."}
+              </p>
+            </footer>
+          )}
           {!showingMarket && selected && (
-            <>
-              <ResearchPanel
-                strategyId={selected.id}
-                readOnly={readOnly}
-                onApplied={applyBacktest}
-                onProgress={setProgress}
-              />
-              <ChartDesk
-                strategyId={selected.id}
-                strategies={strategies}
-                trades={details?.trades ?? []}
-                readOnly={readOnly}
-                onStrategy={(id) => {
-                  setSelectedId(id);
-                  setMode("strategy");
-                }}
-              />
-            </>
+            <ChartDesk
+              strategyId={selected.id}
+              strategies={strategies}
+              trades={details?.trades ?? []}
+              readOnly={readOnly}
+              onStrategy={(id) => {
+                setSelectedId(id);
+                setMode("strategy");
+              }}
+              description={(
+                <>
+                  <footer className="chart-note">
+                    <div>
+                      <strong>{details?.name ?? "Strategy"}</strong>
+                      <span>{details?.status}</span>
+                    </div>
+                    <p>{details?.description || details?.windowNote}</p>
+                    {details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
+                    {details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
+                    {!readOnly && (
+                      <label className="import">
+                        Import
+                        <input
+                          type="file"
+                          accept=".txt,.el,.pine"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = "";
+                            if (file) {
+                              void onImport(file);
+                            }
+                          }}
+                        />
+                      </label>
+                    )}
+                  </footer>
+                  <ResearchPanel
+                    strategyId={selected.id}
+                    readOnly={readOnly}
+                    onApplied={applyBacktest}
+                    onProgress={setProgress}
+                  />
+                </>
+              )}
+            />
           )}
           {progress && <p className="research-message">{progress}</p>}
         </main>

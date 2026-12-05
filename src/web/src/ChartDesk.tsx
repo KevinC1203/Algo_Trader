@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
+  ApiError,
   fetchAudit,
   fetchLiveSettings,
   fetchTickLive,
@@ -13,15 +14,28 @@ import {
 } from "./api";
 import type { StrategySummary, TradeDto } from "./types";
 
-type Tab = "report" | "live";
+type Tab = "description" | "report" | "live";
 
 type Props = {
   strategyId: string;
   strategies: StrategySummary[];
   trades: TradeDto[];
   readOnly: boolean;
+  description: ReactNode;
   onStrategy: (id: string) => void;
 };
+
+function tabKey(strategyId: string): string {
+  return `algotrader.desk.${strategyId}`;
+}
+
+function storedTab(strategyId: string): Tab {
+  const saved = localStorage.getItem(tabKey(strategyId));
+  if (saved === "description" || saved === "report" || saved === "live") {
+    return saved;
+  }
+  return "description";
+}
 
 const emptyStatus: TickLiveStatus = {
   running: false,
@@ -44,11 +58,21 @@ const emptyStatus: TickLiveStatus = {
   fills: [],
 };
 
-export function ChartDesk({ strategyId, strategies, trades, readOnly, onStrategy }: Props) {
-  const [tab, setTab] = useState<Tab>("report");
+export function ChartDesk({ strategyId, strategies, trades, readOnly, description, onStrategy }: Props) {
+  const [tab, setTab] = useState<Tab>(() => storedTab(strategyId));
+  useEffect(() => {
+    setTab(storedTab(strategyId));
+  }, [strategyId]);
+  useEffect(() => {
+    localStorage.setItem(tabKey(strategyId), tab);
+  }, [strategyId, tab]);
+
   return (
     <section className="chart-desk">
       <div className="chart-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === "description"} className={tab === "description" ? "selected" : ""} onClick={() => setTab("description")}>
+          策略描述
+        </button>
         <button type="button" role="tab" aria-selected={tab === "report"} className={tab === "report" ? "selected" : ""} onClick={() => setTab("report")}>
           回測報表
         </button>
@@ -56,7 +80,9 @@ export function ChartDesk({ strategyId, strategies, trades, readOnly, onStrategy
           即時交易設定
         </button>
       </div>
-      {tab === "report" ? <BacktestReport trades={trades} /> : (
+      {tab === "description" && description}
+      {tab === "report" && <BacktestReport trades={trades} />}
+      {tab === "live" && (
         <LiveSettingsTab strategyId={strategyId} strategies={strategies} readOnly={readOnly} onStrategy={onStrategy} />
       )}
     </section>
@@ -102,12 +128,13 @@ function BacktestReport({ trades }: { trades: TradeDto[] }) {
   );
 }
 
-function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<Props, "trades">) {
+function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<Props, "trades" | "description">) {
   const [form, setForm] = useState<LiveSettings | null>(null);
   const [confirmLive, setConfirmLive] = useState(false);
   const [status, setStatus] = useState<TickLiveStatus>(emptyStatus);
   const [audit, setAudit] = useState<AuditRow[]>([]);
   const [message, setMessage] = useState("");
+  const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const locked = readOnly || status.running;
 
@@ -149,10 +176,11 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
   }
 
   async function onSave(startAfter: boolean) {
-    if (!form || locked) {
+    if (!form || readOnly || (startAfter && locked)) {
       return;
     }
     setBusy(true);
+    setFormError("");
     try {
       const saved = await saveLiveSettings(strategyId, { ...form, strategyId });
       setForm(saved);
@@ -161,11 +189,11 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
         setStatus(started);
         setMessage(saved.mode === "live" ? "已送出富邦測試環境啟動。" : "模擬已啟動。");
       } else {
-        setMessage("設定已儲存。執行中的策略要先停止才能套用新設定。");
+        setMessage("設定已儲存。");
       }
       await refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "設定被拒絕。");
+      setFormError(explainSaveError(error));
     } finally {
       setBusy(false);
     }
@@ -337,7 +365,7 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
         </label>
       )}
       <div className="live-runtime-actions">
-        <button type="button" className="secondary" disabled={busy || locked} onClick={() => void onSave(false)}>
+        <button type="button" className="secondary" disabled={busy || readOnly} onClick={() => void onSave(false)}>
           儲存設定
         </button>
         <label className="check">
@@ -387,9 +415,25 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
           )}
         </div>
       </div>
+      {formError && <p className="form-error" role="alert">{formError}</p>}
       {message && <p className="research-message">{message}</p>}
     </div>
   );
+}
+
+function explainSaveError(error: unknown): string {
+  if (error instanceof ApiError) {
+    try {
+      const body = JSON.parse(error.message) as { error?: string };
+      if (body.error) {
+        return body.error;
+      }
+    } catch {
+      // The body is the raw response text.
+    }
+    return error.message;
+  }
+  return error instanceof Error ? error.message : "設定被拒絕。";
 }
 
 function sideLabel(side: string): string {

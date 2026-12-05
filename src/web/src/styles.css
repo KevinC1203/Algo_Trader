@@ -24,9 +24,11 @@ button.selected, .strategy.selected { border-color: var(--accent); background: v
 input[type="checkbox"] { accent-color: var(--accent); width: auto; }
 
 .shell {
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .topbar {
@@ -97,7 +99,7 @@ h2, h3 { font-size: 14px; color: var(--muted); }
 
 .chart-host {
   flex: 1;
-  min-height: 420px;
+  min-height: 0;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -110,6 +112,10 @@ h2, h3 { font-size: 14px; color: var(--muted); }
 }
 
 .chart-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   justify-content: space-between;
   color: var(--muted);
   font-size: var(--text-md);
@@ -140,6 +146,7 @@ h2, h3 { font-size: 14px; color: var(--muted); }
 
 .sidebar {
   width: 320px;
+  overflow: auto;
   border-left: 1px solid var(--border);
   border-radius: 0;
   padding: var(--space-4);
@@ -208,7 +215,8 @@ h2, h3 { font-size: 14px; color: var(--muted); }
 .live-runtime-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); margin: var(--space-2) 0; }
 .live-runtime-grid strong { display: block; margin-top: 4px; }
 .live-runtime-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-.chart-desk { margin-top: var(--space-3); }
+.chart-desk { flex: 0 1 46%; min-height: 160px; overflow: auto; }
+.form-error { color: var(--down); margin: var(--space-2) 0 0; }
 .chart-tabs { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
 .chart-tabs button { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); }
 .live-settings { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }

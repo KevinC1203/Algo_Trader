@@ -132,7 +132,7 @@ public sealed class Pl2csHostedStrategy : StrategyBase
         return ToDesired(intents);
     }
 
-    /// <summary>Records a paper fill on the live session. It does not move PL2CS's theoretical position and it does not call Fubon.</summary>
+    /// <summary>Reports a paper fill on the live session. A still-working intent updates the theoretical book. It does not call Fubon.</summary>
     public void RecordPaperFill(DateTimeOffset time, double price, int quantity, string intentId = "")
     {
         _session?.OnFill(new PL2CS.Runtime.FillReport
@@ -275,7 +275,14 @@ public sealed class Pl2csHostedStrategy : StrategyBase
                 "BuyToCover" => OrderAction.BuyToCover,
                 _ => OrderAction.Buy,
             };
-            orders.Add(new DesiredOrder(string.IsNullOrWhiteSpace(order.OrderName) ? order.Action : order.OrderName, action, type, timing, quantity, price));
+            orders.Add(new DesiredOrder(
+                string.IsNullOrWhiteSpace(order.OrderName) ? order.Action : order.OrderName,
+                action,
+                type,
+                timing,
+                quantity,
+                price,
+                order.IntentId));
         }
 
         return orders;

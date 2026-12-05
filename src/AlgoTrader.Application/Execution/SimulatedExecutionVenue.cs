@@ -287,7 +287,7 @@ public sealed class SimulatedExecutionVenue : IExecutionVenue
 
     private void RecordFill(DesiredOrder order, double price, DateTimeOffset time, int barIndex, double cost, SignalMarkerKind kind, PositionSide side)
     {
-        _fills.Add(new Fill(_nextId.ToString(), order.SignalName, order.Action, time, price, order.Quantity, cost, barIndex));
+        _fills.Add(new Fill(_nextId.ToString(), order.SignalName, order.Action, time, price, order.Quantity, cost, barIndex, order.IntentId));
         _markers.Add(new StrategySignal(order.SignalName, kind, side, time, price, barIndex));
     }
 

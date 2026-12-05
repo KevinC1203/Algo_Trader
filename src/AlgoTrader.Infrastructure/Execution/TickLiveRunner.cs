@@ -85,6 +85,13 @@ public sealed class TickLiveRunner : ITickLiveRunner
             return refused with { Running = false, Detail = reason };
         }
 
+        if (string.IsNullOrWhiteSpace(request.PineSource)
+            && _catalog.TryGetPineSource(request.StrategyId, out var storedPine)
+            && !string.IsNullOrWhiteSpace(storedPine))
+        {
+            request = request with { PineSource = storedPine };
+        }
+
         await StopAsync(cancellationToken).ConfigureAwait(false);
         _gate.ResetKill();
         _symbol = request.Symbol;
@@ -176,7 +183,23 @@ public sealed class TickLiveRunner : ITickLiveRunner
                 }
             }
 
-            _detail = _trigger == TickTrigger.Tick ? "PL2CS tick session" : "PL2CS bar-close session";
+            if (_power is null)
+            {
+                _detail = string.IsNullOrWhiteSpace(request.StudySource)
+                    ? "No PowerLanguage or Pine study is available for this strategy."
+                    : "The PowerLanguage study did not compile.";
+                _audit.Append("error", _detail);
+            }
+            else
+            {
+                _detail = _trigger == TickTrigger.Tick ? "PL2CS tick session" : "PL2CS bar-close session";
+            }
+        }
+
+        if (_pine is null && _power is null)
+        {
+            _running = false;
+            return Capture() with { Running = false, Detail = _detail };
         }
 
         _running = true;
@@ -328,6 +351,11 @@ public sealed class TickLiveRunner : ITickLiveRunner
             return;
         }
 
+        if (PyramidingBlocked(order, tick))
+        {
+            return;
+        }
+
         if (venue.Working.Any(working => OrderIntentReconciler.SameIdentity(working.Spec, order)))
         {
             return;
@@ -388,6 +416,37 @@ public sealed class TickLiveRunner : ITickLiveRunner
             accepted.Select(order => new OrderIntent(IntentChange.Submit, null, order)).ToArray(),
             tick.Timestamp,
             _ticks);
+    }
+
+    private bool PyramidingBlocked(DesiredOrder order, Tick tick)
+    {
+        if (order.Action is not (OrderAction.Buy or OrderAction.SellShort))
+        {
+            return false;
+        }
+
+        var position = Venue().Position;
+        var sameDirection = order.Action == OrderAction.Buy
+            ? position.Side == PositionSide.Long
+            : position.Side == PositionSide.Short;
+        if (position.IsFlat || !sameDirection)
+        {
+            return false;
+        }
+
+        var parked = Venue().Working.Where(working => working.Spec.Action == order.Action).ToArray();
+        if (parked.Length > 0)
+        {
+            Venue().ApplyIntents(
+                parked.Select(working => new OrderIntent(IntentChange.Cancel, working.Id, working.Spec)).ToArray(),
+                tick.Timestamp,
+                _ticks);
+            _audit.Append("cancel", $"extra {order.Action} cancelled");
+        }
+
+        _rejected++;
+        _audit.Append("reject", "max_entries");
+        return true;
     }
 
     private bool IsDuplicate(DesiredOrder order, Tick tick)
@@ -458,7 +517,7 @@ public sealed class TickLiveRunner : ITickLiveRunner
         for (; _fillsReported < _paper.Fills.Count; _fillsReported++)
         {
             var fill = _paper.Fills[_fillsReported];
-            _power?.RecordPaperFill(fill.Time, fill.Price, fill.Quantity, fill.SignalName);
+            _power?.RecordPaperFill(fill.Time, fill.Price, fill.Quantity, fill.IntentId ?? "");
             _pine?.NotifyFill(fill);
             _audit.Append("fill", $"Paper {fill.Action} {fill.Quantity} {fill.SignalName} @ {fill.Price}");
         }
@@ -566,9 +625,12 @@ public sealed class TickLiveRunner : ITickLiveRunner
         {
         }
 
-        var source = string.IsNullOrWhiteSpace(request.StudySource)
-            ? "if close > open then buy(\"T\") 1 contracts next bar at market;"
-            : request.StudySource;
+        if (string.IsNullOrWhiteSpace(request.StudySource))
+        {
+            return null;
+        }
+
+        var source = request.StudySource;
         var compiled = await _compiler.CompileAsync(
             new PowerLanguageSource(request.StrategyId, source, request.StrategyId),
             cancellationToken).ConfigureAwait(false);

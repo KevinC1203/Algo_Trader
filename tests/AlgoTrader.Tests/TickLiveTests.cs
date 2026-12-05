@@ -123,6 +123,53 @@ public class TickLiveTests
     }
 
     [Fact]
+    public async Task Cross_close_opens_and_closes_without_a_duplicate_working_entry()
+    {
+        var sample = SampleTickReplay.TaiwanIndexDay("TX", 60);
+        var runner = Runner();
+        var snapshot = await runner.StartAsync(new TickLiveStart(
+            "cross",
+            "TX",
+            TickRunMode.Paper,
+            TickTrigger.Tick,
+            false,
+            null,
+            sample.Warmup,
+            sample.Ticks,
+            StudySource: """
+                if close cross over close[1] then
+                    buy("Go") 1 contracts next bar at market;
+                if marketposition = 1 and close < open then
+                    sell("Out") 1 contracts this bar on close;
+                """));
+        Assert.Contains(snapshot.Fills, fill => fill.Signal == "Go" && fill.Action == nameof(OrderAction.Buy));
+        Assert.Contains(snapshot.Fills, fill => fill.Signal == "Out" && fill.Action == nameof(OrderAction.Sell));
+        Assert.DoesNotContain(snapshot.Working, order => order.Action == nameof(OrderAction.Buy));
+    }
+
+    [Fact]
+    public async Task Extra_entry_while_long_is_rejected()
+    {
+        var opened = await HoldOne();
+        Assert.Equal(PositionSide.Long, opened.Runner.Snapshot.Theoretical.Side);
+        var before = opened.Runner.Snapshot.OrdersRejected;
+        var tick = new Tick(new DateTimeOffset(2024, 10, 29, 11, 0, 0, TimeSpan.FromHours(8)), "TX", 112, 1);
+        opened.Runner.RouteForTest(new DesiredOrder("Go", OrderAction.Buy, OrderType.Market, OrderTiming.NextBar, 1, null), tick);
+        Assert.Equal(before + 1, opened.Runner.Snapshot.OrdersRejected);
+        Assert.DoesNotContain(opened.Runner.Snapshot.Working, order => order.Signal == "Go");
+        Assert.Contains(opened.Audit.Recent(10), entry => entry.Detail == "max_entries");
+    }
+
+    [Fact]
+    public void Sample_day_swings_through_rsi_extremes()
+    {
+        var closes = SampleMarketLibrary.BuildTaiwanIndexOneMinute(new DateOnly(2024, 10, 29)).Select(bar => bar.Close).ToArray();
+        var rsi = WilderRsi(closes, 14);
+        Assert.Contains(rsi, value => value < 30);
+        Assert.Contains(rsi, value => value > 70);
+    }
+
+    [Fact]
     public async Task Paper_replay_fills_one_entry_and_a_this_bar_on_close_exit()
     {
         var runner = Runner();
@@ -212,7 +259,7 @@ public class TickLiveTests
             audit,
             new FubonVenue(new RecordingGateway(), new LiveTradingGate(options.Value), new LiveAuditLog()),
             options);
-        var snapshot = await watched.StartAsync(new TickLiveStart("hours", "TX", TickRunMode.Paper, TickTrigger.Tick, false, null, null, ticks));
+        var snapshot = await watched.StartAsync(new TickLiveStart("hours", "TX", TickRunMode.Paper, TickTrigger.Tick, false, null, null, ticks, StudySource: "vars: x(0);"));
         Assert.Equal(0, snapshot.TicksSeen);
         Assert.Equal(3, snapshot.OutOfHoursTicks);
         Assert.Equal(1, audit.Recent(20).Count(entry => entry.Detail.Contains("outside Taiwan futures hours", StringComparison.Ordinal)));
@@ -225,7 +272,7 @@ public class TickLiveTests
     {
         var runner = Runner();
         var tick = new Tick(new DateTimeOffset(2024, 10, 29, 9, 0, 1, TimeSpan.FromHours(8)), "TX", 100, 1);
-        var paper = await runner.StartAsync(new TickLiveStart("paper", "TX", TickRunMode.Paper, TickTrigger.Tick, false, null, null, [tick]));
+        var paper = await runner.StartAsync(new TickLiveStart("paper", "TX", TickRunMode.Paper, TickTrigger.Tick, false, null, null, [tick], StudySource: "vars: x(0);"));
         Assert.True(paper.Running);
         Assert.Equal(1, paper.TicksSeen);
         var refused = await runner.StartAsync(new TickLiveStart("paper", "TX", TickRunMode.Live, TickTrigger.Tick, false, null, null));
@@ -339,7 +386,8 @@ public class TickLiveTests
             false,
             null,
             sample.Warmup,
-            TickCsvReader.Parse(csv, "TX")));
+            TickCsvReader.Parse(csv, "TX"),
+            StudySource: "vars: x(0);"));
         Assert.Equal(5, snapshot.TicksSeen);
         Assert.Contains("replay complete", snapshot.Detail, StringComparison.Ordinal);
     }
@@ -383,6 +431,130 @@ public class TickLiveTests
             FlattenOnKill: flatten,
             StudySource: "if marketposition = 0 and close >= 110 then buy(\"LE\") 1 contracts next bar at market;"));
         return (runner, audit);
+    }
+
+    [Fact]
+    public async Task Missing_study_does_not_start_a_stub()
+    {
+        var runner = Runner();
+        var snapshot = await runner.StartAsync(new TickLiveStart("missing", "TX", TickRunMode.Paper, TickTrigger.Tick, false, null, null));
+        Assert.False(snapshot.Running);
+        Assert.Contains("Pine", snapshot.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Pine_strategy_id_uses_the_bridge_without_a_request_source()
+    {
+        var script = Path.Combine(Path.GetTempPath(), "pine-bridge-" + Guid.NewGuid().ToString("N") + ".py");
+        await File.WriteAllTextAsync(script, """
+            import json, sys
+            armed = False
+            for raw in sys.stdin:
+                line = raw.strip()
+                if not line:
+                    continue
+                msg = json.loads(line)
+                op = msg.get("op")
+                if op == "init":
+                    if "rsi up" not in (msg.get("source") or ""):
+                        print(json.dumps({"op": "error", "detail": "missing pine source"}), flush=True)
+                    else:
+                        print(json.dumps({"op": "ready"}), flush=True)
+                elif op == "tick":
+                    price = float(msg.get("price") or 0)
+                    intents = []
+                    if (not armed) and price >= 110:
+                        intents = [{"kind": "order", "action": "Buy", "qty": "1", "orderName": "Long", "orderType": "Market", "timing": "NextBar", "replacesIntentId": ""}]
+                        armed = True
+                    elif armed and price <= 90:
+                        intents = [{"kind": "order", "action": "Sell", "qty": "1", "orderName": "XL", "orderType": "Market", "timing": "ThisBarClose", "replacesIntentId": ""}]
+                        armed = False
+                    print(json.dumps({"op": "intents", "intents": intents}), flush=True)
+                elif op == "fill":
+                    print(json.dumps({"op": "ok"}), flush=True)
+                elif op == "stop":
+                    print(json.dumps({"op": "bye"}), flush=True)
+                    break
+                else:
+                    print(json.dumps({"op": "ok"}), flush=True)
+            """);
+        var previous = Environment.GetEnvironmentVariable("ALGOTRADER_PINE_BRIDGE");
+        Environment.SetEnvironmentVariable("ALGOTRADER_PINE_BRIDGE", script);
+        try
+        {
+            var catalog = new SampleStrategyCatalog(
+                new AlgoTrader.Application.Backtesting.BacktestEngine(new AlgoTrader.Application.Market.MultiDataSynchronizer()),
+                new SampleMarketLibrary(),
+                []);
+            catalog.RememberPineSource("rsi-mean", "//@version=6\nrsi up\n");
+            var options = Options.Create(new LiveTradingOptions { Enabled = false, Environment = "Test", EnforceTradingHours = true });
+            var runner = new TickLiveRunner(
+                new ReplayMarketDataFeed(),
+                catalog,
+                new Pl2csPowerLanguageCompiler(),
+                new PreTradeRiskGuard(),
+                new LiveTradingGate(options.Value),
+                new LiveAuditLog(),
+                new FubonVenue(new RecordingGateway(), new LiveTradingGate(options.Value), new LiveAuditLog()),
+                options);
+            var start = new DateTimeOffset(2024, 10, 29, 9, 0, 10, TimeSpan.FromHours(8));
+            Tick At(int minute, int second, double price) => new(start.AddMinutes(minute).AddSeconds(second - 10), "TX", price, 1);
+            var snapshot = await runner.StartAsync(new TickLiveStart(
+                "rsi-mean",
+                "TX",
+                TickRunMode.Paper,
+                TickTrigger.Tick,
+                false,
+                null,
+                null,
+                [At(0, 10, 100), At(0, 40, 112), At(1, 10, 112), At(1, 40, 90), At(2, 10, 90)]));
+            Assert.Contains("pine", snapshot.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(snapshot.Fills, fill => fill.Signal == "Long" && fill.Action == nameof(OrderAction.Buy));
+            Assert.Contains(snapshot.Fills, fill => fill.Signal == "XL" && fill.Action == nameof(OrderAction.Sell));
+            Assert.Equal(PositionSide.Flat, snapshot.Theoretical.Side);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ALGOTRADER_PINE_BRIDGE", previous);
+            try { File.Delete(script); } catch (IOException) { }
+        }
+    }
+
+    private static List<double> WilderRsi(IReadOnlyList<double> closes, int length)
+    {
+        var values = new List<double>();
+        if (closes.Count <= length)
+        {
+            return values;
+        }
+
+        double gain = 0;
+        double loss = 0;
+        for (var i = 1; i <= length; i++)
+        {
+            var change = closes[i] - closes[i - 1];
+            if (change >= 0)
+            {
+                gain += change;
+            }
+            else
+            {
+                loss -= change;
+            }
+        }
+
+        gain /= length;
+        loss /= length;
+        values.Add(loss == 0 ? 100 : 100 - (100 / (1 + (gain / loss))));
+        for (var i = length + 1; i < closes.Count; i++)
+        {
+            var change = closes[i] - closes[i - 1];
+            gain = ((gain * (length - 1)) + Math.Max(change, 0)) / length;
+            loss = ((loss * (length - 1)) + Math.Max(-change, 0)) / length;
+            values.Add(loss == 0 ? 100 : 100 - (100 / (1 + (gain / loss))));
+        }
+
+        return values;
     }
 
     private static TickLiveRunner Runner()

@@ -46,6 +46,7 @@ public class LiveSettingsTests
             trigger = "tick",
             confirmLive = false,
             replay = "none",
+            studySource = "vars: x(0);",
         });
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
         var running = await started.Content.ReadFromJsonAsync<JsonElement>();

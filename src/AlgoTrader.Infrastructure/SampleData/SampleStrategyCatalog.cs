@@ -18,6 +18,7 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
     private readonly List<StrategyChart> _imported = [];
     private readonly Dictionary<string, Func<IReadOnlyDictionary<string, double>, IStrategy>> _importedFactories = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyList<StrategyParameter>> _importedInputs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _pineSources = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
 
     public SampleStrategyCatalog(IBacktestEngine engine, SampleMarketLibrary library, IEnumerable<IStrategyImporter> importers)
@@ -110,6 +111,24 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
 
     public BacktestReport RerunNative(string id) => Run(id, new BacktestConfig());
 
+    public bool TryGetPineSource(string strategyId, out string source)
+    {
+        lock (_gate)
+        {
+            return _pineSources.TryGetValue(strategyId, out source!);
+        }
+    }
+
+    public void RememberPineSource(string strategyId, string source)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(strategyId);
+        ArgumentNullException.ThrowIfNull(source);
+        lock (_gate)
+        {
+            _pineSources[strategyId] = source;
+        }
+    }
+
     public async Task<StrategyImportResult> ImportAsync(StrategyImportRequest request, CancellationToken cancellationToken = default)
     {
         var importer = _importers.FirstOrDefault(candidate => candidate.CanImport(request.FileName));
@@ -125,6 +144,11 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
         }
 
         var chart = RunImported(imported.StrategyId, imported.Name ?? imported.StrategyId, imported.CreateStrategy, imported.CreateWithInputs);
+        if (request.FileName.EndsWith(".pine", StringComparison.OrdinalIgnoreCase))
+        {
+            RememberPineSource(chart.Id, request.Content);
+        }
+
         lock (_gate)
         {
             _imported.RemoveAll(existing => existing.Id.Equals(chart.Id, StringComparison.OrdinalIgnoreCase));
