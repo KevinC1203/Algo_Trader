@@ -1,6 +1,6 @@
 """JSON-lines bridge for pine2py LiveSession. One JSON object per line on stdin and stdout.
 
-ops: init, bar, tick, fill, stop
+ops: init, warmup, bar, tick, fill, stop
 This process never talks to a broker.
 """
 from __future__ import annotations
@@ -21,6 +21,13 @@ def main() -> int:
             if op == "init":
                 session = start(msg)
                 emit({"op": "ready", "mode": msg.get("mode", "Tick")})
+            elif op == "warmup":
+                bars = [bar(item) for item in msg.get("bars") or []]
+                session.warmup({msg.get("seriesId") or "Data1": bars})
+                # Warmup primes indicator history. Drop the theoretical position and
+                # resting orders so the first live signal is a real paper order.
+                flatten_after_warmup(session)
+                emit({"op": "ok", "bars": len(bars)})
             elif op == "bar":
                 emit({"op": "intents", "intents": [intent(i) for i in session.on_bar(msg.get("seriesId", "Data1"), bar(msg))]})
             elif op == "tick":
@@ -83,6 +90,16 @@ def intent(item) -> dict:
     data = intent_dict(item)
     data["kind"] = data.get("kind") or data.get("Kind") or "order"
     return data
+
+
+def flatten_after_warmup(session) -> None:
+    broker = session.engine.broker
+    for name in ("open", "pending", "closed", "ledger"):
+        bucket = getattr(broker, name, None)
+        if hasattr(bucket, "clear"):
+            bucket.clear()
+    session._need_announce_resting = False
+    session._by_oid.clear()
 
 
 def emit(payload: dict) -> None:

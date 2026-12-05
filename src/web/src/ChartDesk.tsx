@@ -187,6 +187,10 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
       if (startAfter) {
         const started = await startTickLive({ ...saved, confirmLive });
         setStatus(started);
+        if (!started.running) {
+          setFormError(started.detail || "無法啟動。");
+          return;
+        }
         setMessage(saved.mode === "live" ? "已送出富邦測試環境啟動。" : "模擬已啟動。");
       } else {
         setMessage("設定已儲存。");
@@ -424,7 +428,10 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
 function explainSaveError(error: unknown): string {
   if (error instanceof ApiError) {
     try {
-      const body = JSON.parse(error.message) as { error?: string };
+      const body = JSON.parse(error.message) as { error?: string; detail?: string };
+      if (body.detail) {
+        return body.detail;
+      }
       if (body.error) {
         return body.error;
       }

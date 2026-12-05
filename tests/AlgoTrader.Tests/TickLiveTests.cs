@@ -434,6 +434,33 @@ public class TickLiveTests
     }
 
     [Fact]
+    public async Task Pine_rsi_strategy_places_paper_orders_after_default_warmup()
+    {
+        var source = await File.ReadAllTextAsync(FindRsiStrategy());
+        var sample = SampleTickReplay.TaiwanIndexDay("TX");
+        Assert.Equal(60, sample.Warmup.Count);
+        var runner = Runner();
+        try
+        {
+            var snapshot = await runner.StartAsync(new TickLiveStart(
+                "rsi-strategy",
+                "TX",
+                TickRunMode.Paper,
+                TickTrigger.Tick,
+                false,
+                source,
+                sample.Warmup,
+                sample.Ticks));
+            Assert.True(snapshot.Running, snapshot.Detail);
+            Assert.True(snapshot.OrdersSent > 0, snapshot.Detail);
+        }
+        finally
+        {
+            await runner.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task Missing_study_does_not_start_a_stub()
     {
         var runner = Runner();
@@ -555,6 +582,23 @@ public class TickLiveTests
         }
 
         return values;
+    }
+
+    private static string FindRsiStrategy()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var path = Path.Combine(dir.FullName, "external", "pine2py", "examples", "rsi_strategy.pine");
+            if (File.Exists(path))
+            {
+                return path;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new FileNotFoundException("rsi_strategy.pine");
     }
 
     private static TickLiveRunner Runner()

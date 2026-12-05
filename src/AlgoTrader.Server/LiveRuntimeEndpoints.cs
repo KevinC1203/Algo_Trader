@@ -77,9 +77,7 @@ public static class LiveRuntimeEndpoints
             var request = body.ToRequest(options);
             var snapshot = await runner.StartAsync(request).ConfigureAwait(false);
             await hub.Clients.All.SendAsync("tick-live", snapshot).ConfigureAwait(false);
-            return string.Equals(body.Mode, "live", StringComparison.OrdinalIgnoreCase) && !snapshot.Running
-                ? Results.BadRequest(snapshot)
-                : Results.Ok(snapshot);
+            return snapshot.Running ? Results.Ok(snapshot) : Results.BadRequest(snapshot);
         });
         app.MapPost("/api/live/tick/stop", async (ITickLiveRunner runner, IHubContext<LiveHub> hub) =>
         {

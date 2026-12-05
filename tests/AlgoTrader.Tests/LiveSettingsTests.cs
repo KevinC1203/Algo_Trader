@@ -79,4 +79,39 @@ public class LiveSettingsTests
         var blocked = await client.SendAsync(readOnly);
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
     }
+
+    [Fact]
+    public async Task Start_without_a_study_is_a_client_error()
+    {
+        await using var factory = IsolatedWebApp.Create();
+        var client = factory.CreateClient();
+        var started = await client.PostAsJsonAsync("/api/live/tick/start", new
+        {
+            strategyId = "does-not-exist",
+            symbol = "TX",
+            mode = "paper",
+            trigger = "tick",
+            confirmLive = false,
+            replay = "none",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, started.StatusCode);
+        var body = await started.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(body.GetProperty("running").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("detail").GetString()));
+
+        var invalid = await client.PostAsJsonAsync("/api/live/tick/start", new
+        {
+            strategyId = "does-not-exist",
+            symbol = "TX",
+            mode = "paper",
+            trigger = "tick",
+            confirmLive = false,
+            replay = "none",
+            studySource = "not_a_function();",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var invalidBody = await invalid.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(invalidBody.GetProperty("running").GetBoolean());
+        Assert.Contains("compile", invalidBody.GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+    }
 }

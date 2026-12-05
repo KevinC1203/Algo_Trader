@@ -792,26 +792,28 @@ internal sealed class PineTickBridge : IDisposable
             }
 
             var bridge = new PineTickBridge(process);
-            foreach (var bar in request.WarmupBars ?? [])
+            if (request.WarmupBars is { Count: > 0 })
             {
                 process.StandardInput.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
                 {
-                    op = "bar",
+                    op = "warmup",
                     seriesId = "Data1",
-                    time = bar.Timestamp.ToUnixTimeMilliseconds(),
-                    open = bar.Open,
-                    high = bar.High,
-                    low = bar.Low,
-                    close = bar.Close,
-                    volume = bar.Volume,
+                    bars = request.WarmupBars.Select(bar => new
+                    {
+                        time = bar.Timestamp.ToUnixTimeMilliseconds(),
+                        open = bar.Open,
+                        high = bar.High,
+                        low = bar.Low,
+                        close = bar.Close,
+                        volume = bar.Volume,
+                    }),
                 }));
                 process.StandardInput.Flush();
                 var line = process.StandardOutput.ReadLine();
-                var error = ExtractDetail(line);
                 if (line is not null && line.Contains("\"error\"", StringComparison.Ordinal))
                 {
                     TryKill(process);
-                    throw new PineBridgeException(error ?? "pine2py warmup failed");
+                    throw new PineBridgeException(ExtractDetail(line) ?? "pine2py warmup failed");
                 }
             }
 
