@@ -108,7 +108,30 @@ export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
     }
     setBusy(true);
     try {
-      await startTickLive({ strategyId, symbol, mode, trigger, confirmLive });
+      await startTickLive({
+        strategyId,
+        symbol,
+        mode,
+        trigger,
+        confirmLive,
+        account: "",
+        orderQuantity: 1,
+        orderType: "market",
+        timeInForce: "ROD",
+        slippageTicks: 0,
+        session: "both",
+        warmupBars: 60,
+        maxPosition: 20,
+        maxOrderQuantity: 10,
+        maxOrdersPerMinute: 30,
+        maxDailyLoss: 50000,
+        duplicateWindowSeconds: 1,
+        enforceTradingHours: true,
+        flattenOnKill: true,
+        replay: "sample",
+        paceMs: 0,
+        csv: null,
+      });
       await refresh();
       setMessage(mode === "live" ? "Tick runner asked for the Fubon test environment." : "Tick runner started in paper mode.");
     } catch (error) {

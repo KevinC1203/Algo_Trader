@@ -91,13 +91,23 @@ public sealed class Pl2csHostedStrategy : StrategyBase
         Submit(context, session.OnBar("Data1", ToLiveBar(primary)));
     }
 
-    /// <summary>Arms the PL2CS session for intrabar ticks. Call this before the first tick.</summary>
-    public void ArmTicks(Instrument instrument, TimeSpan offset)
+    /// <summary>Arms the PL2CS session for bar-close or intrabar ticks. Call this before the first print.</summary>
+    public void ArmLive(Instrument instrument, TimeSpan offset, bool ticks)
     {
-        _tickMode = true;
+        _tickMode = ticks;
         _liveInstrument = instrument;
         _liveOffset = offset;
         _session = null;
+    }
+
+    /// <summary>Arms the PL2CS session for intrabar ticks. Call this before the first tick.</summary>
+    public void ArmTicks(Instrument instrument, TimeSpan offset) => ArmLive(instrument, offset, ticks: true);
+
+    /// <summary>One closed bar. Returns the intents for that bar. Does not call a broker.</summary>
+    public IReadOnlyList<DesiredOrder> PushBar(Bar bar)
+    {
+        var session = EnsureLive();
+        return ToDesired(session.OnBar("Data1", ToLiveBar(bar)));
     }
 
     public void WarmupBars(IReadOnlyList<Bar> bars)

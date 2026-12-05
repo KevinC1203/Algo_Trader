@@ -62,8 +62,14 @@ public class Phase4LiveRuntimeTests
         var harness = CreateRunnerHarness();
         await harness.Stream.StartAsync(new LiveStreamRequest("TX~", true));
         await harness.Runner.StartAsync(new LiveRunnerStartRequest("demo-hold", "TX~", false, null));
-        await Task.Delay(600);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
         var snapshot = harness.Runner.Snapshot;
+        while (snapshot.BarsEvaluated == 0 && snapshot.TicksEvaluated == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+            snapshot = harness.Runner.Snapshot;
+        }
+
         await harness.Runner.StopAsync();
         await harness.Stream.StopAsync();
         Assert.True(snapshot.BarsEvaluated > 0 || snapshot.TicksEvaluated > 0);
@@ -72,7 +78,7 @@ public class Phase4LiveRuntimeTests
     [Fact]
     public async Task Runtime_api_exposes_stream_and_runner_status()
     {
-        await using var factory = new WebApplicationFactory<Program>();
+        await using var factory = IsolatedWebApp.Create();
         var client = factory.CreateClient();
         var stream = await client.GetFromJsonAsync<StreamRow>("/api/live/stream/status");
         Assert.NotNull(stream);

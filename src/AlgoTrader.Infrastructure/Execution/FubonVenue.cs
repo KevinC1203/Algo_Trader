@@ -23,6 +23,14 @@ public sealed class FubonVenue : IExecutionVenue
     private bool _confirmLive;
     private string _account = "";
     private string _symbol = "TX";
+    private string _lastReconcile = "";
+
+    public TimeInForce TimeInForce { get; set; } = TimeInForce.Rod;
+
+    public BrokerSession Session { get; set; } = BrokerSession.Day;
+
+    /// <summary>When set, day hours map to the day session and the rest of the clock maps to night.</summary>
+    public bool SessionFollowsClock { get; set; }
 
     public FubonVenue(IFubonTradingClient gateway, LiveTradingGate gate, ILiveAuditLog audit)
     {
@@ -54,7 +62,18 @@ public sealed class FubonVenue : IExecutionVenue
     {
         var drift = _broker.SignedQuantity - _theoretical.SignedQuantity;
         var action = drift == 0 ? "None" : "Review";
-        _audit.Append("reconcile", $"theoretical={_theoretical.SignedQuantity} broker={_broker.SignedQuantity} drift={drift} {action}");
+        var line = $"theoretical={_theoretical.SignedQuantity} broker={_broker.SignedQuantity} drift={drift} {action}";
+        if (action != "None" && !string.Equals(line, _lastReconcile, StringComparison.Ordinal))
+        {
+            _audit.Append("reconcile", line);
+            _lastReconcile = line;
+        }
+
+        if (action == "None")
+        {
+            _lastReconcile = "";
+        }
+
         return action;
     }
 
@@ -77,7 +96,7 @@ public sealed class FubonVenue : IExecutionVenue
                 continue;
             }
 
-            var request = FubonOrderMapper.Map(order, _symbol, BrokerSession.Day, TimeInForce.Rod, $"tick-{_nextId}");
+            var request = FubonOrderMapper.Map(order, _symbol, SessionFor(time), TimeInForce, $"tick-{_nextId}");
             var outcome = _gateway.PlaceOrder(request, _account);
             _audit.Append("order", outcome.Message ?? outcome.BrokerOrderId ?? "no id");
             if (outcome.Success)
@@ -139,6 +158,19 @@ public sealed class FubonVenue : IExecutionVenue
         }
 
         _working.Remove(order);
+    }
+
+    private BrokerSession SessionFor(DateTimeOffset time)
+    {
+        if (!SessionFollowsClock)
+        {
+            return Session;
+        }
+
+        var local = time.ToOffset(TimeSpan.FromHours(8));
+        var clock = TimeOnly.FromTimeSpan(local.TimeOfDay);
+        var day = clock >= new TimeOnly(8, 45) && clock <= new TimeOnly(13, 45);
+        return day ? BrokerSession.Day : BrokerSession.Night;
     }
 
     private static Position ApplyTheoretical(Position position, OrderAction action, int quantity, double price)

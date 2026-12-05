@@ -79,7 +79,7 @@ public class Phase3LiveTests
     [Fact]
     public async Task Live_api_exposes_status_and_blocks_read_only_posts()
     {
-        await using var factory = new WebApplicationFactory<Program>();
+        await using var factory = IsolatedWebApp.Create();
         var client = factory.CreateClient();
         var status = await client.GetFromJsonAsync<LiveStatusRow>("/api/live/status");
         Assert.NotNull(status);

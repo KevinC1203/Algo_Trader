@@ -6,6 +6,7 @@ using AlgoTrader.Infrastructure.Execution;
 using AlgoTrader.Infrastructure.FubonNeo;
 using AlgoTrader.Infrastructure.Market;
 using AlgoTrader.Infrastructure.PowerLanguage;
+using AlgoTrader.Infrastructure.SampleData;
 using Microsoft.Extensions.Options;
 
 namespace AlgoTrader.Tests;
@@ -119,6 +120,269 @@ public class TickLiveTests
         var reflected = new FubonReflectionTickFeed(new FakeSdk());
         reflected.PublishReflected("TX~", tick.Timestamp, tick.Price, tick.Size, tick.Bid, tick.Ask, 1);
         Assert.Equal(1, reflected.Status.Ticks);
+    }
+
+    [Fact]
+    public async Task Paper_replay_fills_one_entry_and_a_this_bar_on_close_exit()
+    {
+        var runner = Runner();
+        var start = new DateTimeOffset(2024, 10, 29, 8, 46, 0, TimeSpan.FromHours(8));
+        var warmup = Enumerable.Range(0, 55).Select(i => new Bar(start.AddMinutes(i), 100, 100, 100, 100, 1)).ToArray();
+        var ticks = new List<Tick>
+        {
+            new(new DateTimeOffset(2024, 10, 29, 10, 0, 10, TimeSpan.FromHours(8)), "TX", 100, 1),
+            new(new DateTimeOffset(2024, 10, 29, 10, 0, 30, TimeSpan.FromHours(8)), "TX", 112, 1),
+            new(new DateTimeOffset(2024, 10, 29, 10, 0, 50, TimeSpan.FromHours(8)), "TX", 112, 1),
+            new(new DateTimeOffset(2024, 10, 29, 10, 1, 10, TimeSpan.FromHours(8)), "TX", 112, 1),
+            new(new DateTimeOffset(2024, 10, 29, 10, 1, 30, TimeSpan.FromHours(8)), "TX", 112, 1),
+            new(new DateTimeOffset(2024, 10, 29, 10, 1, 50, TimeSpan.FromHours(8)), "TX", 105, 1),
+            new(new DateTimeOffset(2024, 10, 29, 10, 2, 10, TimeSpan.FromHours(8)), "TX", 100, 1),
+            new(new DateTimeOffset(2024, 10, 29, 10, 2, 30, TimeSpan.FromHours(8)), "TX", 100, 1),
+        };
+        const string study = """
+            if marketposition = 0 and close >= 110 then buy("LE") 1 contracts next bar at market;
+            if marketposition = 1 then sell("Out") 1 contracts this bar on close;
+            """;
+        var snapshot = await runner.StartAsync(new TickLiveStart(
+            "once",
+            "TX",
+            TickRunMode.Paper,
+            TickTrigger.Tick,
+            false,
+            null,
+            warmup,
+            ticks,
+            StudySource: study));
+        Assert.True(snapshot.TicksSeen > 0);
+        Assert.Equal(0, snapshot.OutOfHoursTicks);
+        Assert.Equal(PositionSide.Flat, snapshot.Theoretical.Side);
+        Assert.Equal(2, snapshot.OrdersSent);
+        Assert.Contains(snapshot.Fills, fill => fill.Action == nameof(OrderAction.Buy));
+        Assert.Contains(snapshot.Fills, fill => fill.Action == nameof(OrderAction.Sell));
+    }
+
+    [Fact]
+    public async Task Paper_replay_does_not_repeat_an_entry_while_the_position_is_open()
+    {
+        var runner = Runner();
+        var start = new DateTimeOffset(2024, 10, 29, 8, 46, 0, TimeSpan.FromHours(8));
+        var warmup = Enumerable.Range(0, 55).Select(i => new Bar(start.AddMinutes(i), 100, 100, 100, 100, 1)).ToArray();
+        var ticks = new List<Tick>();
+        var cursor = new DateTimeOffset(2024, 10, 29, 10, 0, 10, TimeSpan.FromHours(8));
+        for (var bar = 0; bar < 4; bar++)
+        {
+            ticks.Add(new Tick(cursor, "TX", 112, 1));
+            ticks.Add(new Tick(cursor.AddSeconds(20), "TX", 112, 1));
+            ticks.Add(new Tick(cursor.AddSeconds(40), "TX", 112, 1));
+            cursor = cursor.AddMinutes(1);
+        }
+
+        var snapshot = await runner.StartAsync(new TickLiveStart(
+            "hold",
+            "TX",
+            TickRunMode.Paper,
+            TickTrigger.Tick,
+            false,
+            null,
+            warmup,
+            ticks,
+            StudySource: "if marketposition = 0 and close >= 110 then buy(\"LE\") 1 contracts next bar at market;"));
+        Assert.Equal(PositionSide.Long, snapshot.Theoretical.Side);
+        Assert.Equal(1, snapshot.Theoretical.Quantity);
+        Assert.Equal(1, snapshot.OrdersSent);
+    }
+
+    [Fact]
+    public async Task Out_of_hours_ticks_are_counted_apart_from_ticks_seen_and_aggregated()
+    {
+        var runner = Runner();
+        var early = new DateTimeOffset(2024, 10, 29, 7, 0, 0, TimeSpan.FromHours(8));
+        var ticks = Enumerable.Range(0, 3).Select(i => new Tick(early.AddSeconds(i), "TX", 100, 1)).ToArray();
+        var audit = new LiveAuditLog();
+        var options = Options.Create(new LiveTradingOptions { Enabled = false, Environment = "Test", EnforceTradingHours = true });
+        var watched = new TickLiveRunner(
+            new ReplayMarketDataFeed(),
+            new AlgoTrader.Infrastructure.SampleData.SampleStrategyCatalog(
+                new AlgoTrader.Application.Backtesting.BacktestEngine(new AlgoTrader.Application.Market.MultiDataSynchronizer()),
+                new AlgoTrader.Infrastructure.SampleData.SampleMarketLibrary(),
+                []),
+            new Pl2csPowerLanguageCompiler(),
+            new PreTradeRiskGuard(),
+            new LiveTradingGate(options.Value),
+            audit,
+            new FubonVenue(new RecordingGateway(), new LiveTradingGate(options.Value), new LiveAuditLog()),
+            options);
+        var snapshot = await watched.StartAsync(new TickLiveStart("hours", "TX", TickRunMode.Paper, TickTrigger.Tick, false, null, null, ticks));
+        Assert.Equal(0, snapshot.TicksSeen);
+        Assert.Equal(3, snapshot.OutOfHoursTicks);
+        Assert.Equal(1, audit.Recent(20).Count(entry => entry.Detail.Contains("outside Taiwan futures hours", StringComparison.Ordinal)));
+        await watched.StopAsync();
+        Assert.Contains(audit.Recent(20), entry => entry.Detail.Contains("x3", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Refused_live_start_leaves_a_running_paper_session_alone()
+    {
+        var runner = Runner();
+        var tick = new Tick(new DateTimeOffset(2024, 10, 29, 9, 0, 1, TimeSpan.FromHours(8)), "TX", 100, 1);
+        var paper = await runner.StartAsync(new TickLiveStart("paper", "TX", TickRunMode.Paper, TickTrigger.Tick, false, null, null, [tick]));
+        Assert.True(paper.Running);
+        Assert.Equal(1, paper.TicksSeen);
+        var refused = await runner.StartAsync(new TickLiveStart("paper", "TX", TickRunMode.Live, TickTrigger.Tick, false, null, null));
+        Assert.False(refused.Running);
+        Assert.Contains("Enabled", refused.Detail, StringComparison.Ordinal);
+        var still = runner.Snapshot;
+        Assert.True(still.Running);
+        Assert.Equal("Paper", still.Mode);
+        Assert.Equal(1, still.TicksSeen);
+    }
+
+    [Fact]
+    public async Task Kill_flattens_a_paper_position_and_can_leave_it_open()
+    {
+        var opened = await HoldOne();
+        Assert.Equal(PositionSide.Long, opened.Runner.Snapshot.Theoretical.Side);
+        var flat = await opened.Runner.KillAsync();
+        Assert.True(flat.Killed);
+        Assert.Equal(PositionSide.Flat, flat.Theoretical.Side);
+        Assert.Contains(opened.Audit.Recent(50), entry => entry.Kind == "flatten");
+
+        var kept = await HoldOne(flatten: false);
+        var stillLong = await kept.Runner.KillAsync();
+        Assert.Equal(PositionSide.Long, stillLong.Theoretical.Side);
+        Assert.DoesNotContain(kept.Audit.Recent(50), entry => entry.Kind == "flatten");
+    }
+
+    [Fact]
+    public void Rate_window_resets_and_reconcile_is_quiet_when_flat()
+    {
+        var guard = new PreTradeRiskGuard();
+        guard.Configure(new PreTradeRiskLimits(MaxOrdersPerMinute: 1));
+        var now = new DateTimeOffset(2024, 10, 29, 9, 0, 0, TimeSpan.FromHours(8));
+        var order = new DesiredOrder("T", OrderAction.Buy, OrderType.Market, OrderTiming.NextBar, 1, null);
+        var context = new RiskCheckContext(Position.Flat, 0, 100, 1);
+        guard.RecordSubmit(now);
+        Assert.Contains(guard.ValidateSubmit(order, context, now), item => item.Code == "rate_limit");
+        guard.ResetRateWindow();
+        Assert.DoesNotContain(guard.ValidateSubmit(order, context, now), item => item.Code == "rate_limit");
+
+        var audit = new LiveAuditLog(capacity: 5);
+        var venue = new FubonVenue(new RecordingGateway(), new LiveTradingGate(new LiveTradingOptions()), audit);
+        Assert.Equal("None", venue.Reconcile());
+        Assert.Equal("None", venue.Reconcile());
+        Assert.DoesNotContain(audit.Recent(10), entry => entry.Kind == "reconcile");
+        venue.Arm(false, "", "TX");
+        venue.ApplyIntents(
+            [new OrderIntent(IntentChange.Submit, null, order)],
+            now,
+            1);
+        Assert.Equal("Review", venue.Reconcile());
+        Assert.Equal("Review", venue.Reconcile());
+        Assert.Equal(1, audit.Recent(10).Count(entry => entry.Kind == "reconcile"));
+    }
+
+    [Fact]
+    public void Audit_keeps_the_configured_capacity_and_writes_a_file()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "algotrader-audit-" + Guid.NewGuid().ToString("N") + ".log");
+        var audit = new LiveAuditLog(3, path);
+        audit.Append("a", "1");
+        audit.Append("a", "2");
+        audit.Append("a", "3");
+        audit.Append("a", "4");
+        var recent = audit.Recent(10);
+        Assert.Equal(3, recent.Count);
+        Assert.DoesNotContain(recent, entry => entry.Detail == "1");
+        Assert.Contains("\"4\"", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Csv_ticks_and_pine_intent_mapping_keep_action_and_quantity()
+    {
+        var parsed = TickCsvReader.Parse("""
+            time,price,size
+            2024-10-29T09:00:01+08:00,23010,2
+            2024-10-29 09:00:02,23011,1,23010,23012
+            """, "TX");
+        Assert.Equal(2, parsed.Count);
+        Assert.Equal(TimeSpan.FromHours(8), parsed[1].Timestamp.Offset);
+        Assert.Equal(23011, parsed[1].Price);
+        Assert.Equal(23010, parsed[1].Bid);
+
+        var orders = PineTickBridge.MapLine(
+            """{"op":"intents","intents":[{"kind":"order","action":"Sell","qty":"2","orderName":"Out","orderType":"Market","timing":"ThisBarClose","replacesIntentId":""},{"kind":"order","action":"Buy","qty":"1","orderName":"LE","replacesIntentId":"old"}]}""",
+            out var error);
+        Assert.Null(error);
+        var sell = Assert.Single(orders);
+        Assert.Equal(OrderAction.Sell, sell.Action);
+        Assert.Equal(2, sell.Quantity);
+        Assert.Equal(OrderTiming.ThisBarOnClose, sell.Timing);
+        var failed = PineTickBridge.MapLine("""{"op":"error","detail":"NaN RSI"}""", out error);
+        Assert.Empty(failed);
+        Assert.Equal("NaN RSI", error);
+    }
+
+    [Fact]
+    public async Task Sample_replay_and_csv_replay_reach_the_runner()
+    {
+        var sample = SampleTickReplay.TaiwanIndexDay("TX", 60);
+        Assert.Equal(60, sample.Warmup.Count);
+        Assert.NotEmpty(sample.Ticks);
+        Assert.Equal(TimeSpan.FromHours(8), sample.Ticks[0].Timestamp.Offset);
+        var runner = Runner();
+        var csv = string.Join('\n', sample.Ticks.Take(5).Select(tick => $"{tick.Timestamp:O},{tick.Price},1"));
+        var snapshot = await runner.StartAsync(new TickLiveStart(
+            "csv",
+            "TX",
+            TickRunMode.Paper,
+            TickTrigger.Tick,
+            false,
+            null,
+            sample.Warmup,
+            TickCsvReader.Parse(csv, "TX")));
+        Assert.Equal(5, snapshot.TicksSeen);
+        Assert.Contains("replay complete", snapshot.Detail, StringComparison.Ordinal);
+    }
+
+    private static async Task<(TickLiveRunner Runner, LiveAuditLog Audit)> HoldOne(bool flatten = true)
+    {
+        var start = new DateTimeOffset(2024, 10, 29, 8, 46, 0, TimeSpan.FromHours(8));
+        var warmup = Enumerable.Range(0, 55).Select(i => new Bar(start.AddMinutes(i), 100, 100, 100, 100, 1)).ToArray();
+        var ticks = new List<Tick>();
+        var cursor = new DateTimeOffset(2024, 10, 29, 10, 0, 10, TimeSpan.FromHours(8));
+        for (var bar = 0; bar < 3; bar++)
+        {
+            ticks.Add(new Tick(cursor, "TX", 112, 1));
+            ticks.Add(new Tick(cursor.AddSeconds(20), "TX", 112, 1));
+            cursor = cursor.AddMinutes(1);
+        }
+
+        var audit = new LiveAuditLog();
+        var options = Options.Create(new LiveTradingOptions { Enabled = false, Environment = "Test", EnforceTradingHours = true });
+        var runner = new TickLiveRunner(
+            new ReplayMarketDataFeed(),
+            new AlgoTrader.Infrastructure.SampleData.SampleStrategyCatalog(
+                new AlgoTrader.Application.Backtesting.BacktestEngine(new AlgoTrader.Application.Market.MultiDataSynchronizer()),
+                new AlgoTrader.Infrastructure.SampleData.SampleMarketLibrary(),
+                []),
+            new Pl2csPowerLanguageCompiler(),
+            new PreTradeRiskGuard(),
+            new LiveTradingGate(options.Value),
+            audit,
+            new FubonVenue(new RecordingGateway(), new LiveTradingGate(options.Value), new LiveAuditLog()),
+            options);
+        await runner.StartAsync(new TickLiveStart(
+            "hold",
+            "TX",
+            TickRunMode.Paper,
+            TickTrigger.Tick,
+            false,
+            null,
+            warmup,
+            ticks,
+            FlattenOnKill: flatten,
+            StudySource: "if marketposition = 0 and close >= 110 then buy(\"LE\") 1 contracts next bar at market;"));
+        return (runner, audit);
     }
 
     private static TickLiveRunner Runner()

@@ -21,7 +21,7 @@ public sealed record MarketFeedStatus(
     DateTimeOffset? LastTickTime,
     string Detail);
 
-public sealed record MarketFeedRequest(string Symbol, bool Replay, IReadOnlyList<Tick>? Script = null);
+public sealed record MarketFeedRequest(string Symbol, bool Replay, IReadOnlyList<Tick>? Script = null, int PaceMs = 0);
 
 /// <summary>Realtime or replayed trade prints. Live mode never places orders.</summary>
 public interface IMarketDataFeed
@@ -54,7 +54,27 @@ public sealed record TickLiveStart(
     TickTrigger Trigger,
     bool ConfirmLive,
     string? PineSource,
-    IReadOnlyList<Bar>? WarmupBars);
+    IReadOnlyList<Bar>? WarmupBars,
+    IReadOnlyList<Tick>? ReplayTicks = null,
+    int PaceMs = 0,
+    bool FlattenOnKill = true,
+    int OrderQuantity = 0,
+    string? OrderType = null,
+    string? TimeInForce = null,
+    int SlippageTicks = 0,
+    string? Session = null,
+    bool? EnforceTradingHours = null,
+    double DuplicateWindowSeconds = 1,
+    int MaxOrderQuantity = 0,
+    int MaxPosition = 0,
+    int MaxOrdersPerMinute = 0,
+    double MaxDailyLoss = 0,
+    string? Account = null,
+    string? StudySource = null);
+
+public sealed record TickOrderRow(int Id, string Signal, string Action, string Type, int Quantity, double? Price);
+
+public sealed record TickFillRow(string Signal, string Action, double Price, int Quantity, DateTimeOffset Time);
 
 public sealed record TickLiveSnapshot(
     bool Running,
@@ -62,6 +82,7 @@ public sealed record TickLiveSnapshot(
     string Trigger,
     string Symbol,
     int TicksSeen,
+    int OutOfHoursTicks,
     int OrdersSent,
     int OrdersRejected,
     bool Killed,
@@ -69,7 +90,11 @@ public sealed record TickLiveSnapshot(
     string Detail,
     Position Theoretical,
     Position Broker,
-    string Reconciliation);
+    string Reconciliation,
+    string StrategyId,
+    double RealizedPnl,
+    IReadOnlyList<TickOrderRow> Working,
+    IReadOnlyList<TickFillRow> Fills);
 
 public interface ITickLiveRunner
 {
@@ -88,5 +113,5 @@ public interface ILiveAuditLog
 {
     void Append(string kind, string detail);
 
-    IReadOnlyList<AuditEntry> Recent(int take = 50);
+    IReadOnlyList<AuditEntry> Recent(int take = 200);
 }

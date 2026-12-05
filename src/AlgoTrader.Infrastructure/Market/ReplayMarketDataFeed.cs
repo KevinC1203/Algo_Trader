@@ -9,6 +9,7 @@ public sealed class ReplayMarketDataFeed : IMarketDataFeed
     private readonly Lock _gate = new();
     private MarketFeedStatus _status = new(false, "", MarketFeedHealth.Idle, 0, null, "idle");
     private CancellationTokenSource? _run;
+    private Task? _play;
 
     public MarketFeedStatus Status
     {
@@ -27,27 +28,61 @@ public sealed class ReplayMarketDataFeed : IMarketDataFeed
     {
         StopAsync(cancellationToken).GetAwaiter().GetResult();
         var script = request.Script ?? [];
-        _run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _run = cts;
         lock (_gate)
         {
             _status = new MarketFeedStatus(true, request.Symbol, MarketFeedHealth.Replay, 0, null, "replay");
         }
 
-        foreach (var tick in script)
+        void Play()
         {
-            if (_run.IsCancellationRequested)
+            try
             {
-                break;
-            }
+                foreach (var tick in script)
+                {
+                    if (cts.IsCancellationRequested)
+                    {
+                        break;
+                    }
 
-            var stamped = tick.Symbol == request.Symbol ? tick : new Tick(tick.Timestamp, request.Symbol, tick.Price, tick.Size, tick.Bid, tick.Ask, tick.Serial);
-            Note(stamped, script);
-            TickReceived?.Invoke(stamped);
+                    var stamped = tick.Symbol == request.Symbol
+                        ? tick
+                        : new Tick(tick.Timestamp, request.Symbol, tick.Price, tick.Size, tick.Bid, tick.Ask, tick.Serial);
+                    Note(stamped, script);
+                    TickReceived?.Invoke(stamped);
+                    if (request.PaceMs > 0)
+                    {
+                        try
+                        {
+                            Task.Delay(request.PaceMs, cts.Token).GetAwaiter().GetResult();
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    if (!cts.IsCancellationRequested)
+                    {
+                        _status = _status with { Running = false, Detail = "replay complete" };
+                    }
+                }
+            }
         }
 
-        lock (_gate)
+        if (request.PaceMs > 0)
         {
-            _status = _status with { Running = false, Detail = "replay complete" };
+            _play = Task.Run(Play);
+        }
+        else
+        {
+            Play();
         }
 
         return Task.FromResult(Status);
@@ -56,6 +91,22 @@ public sealed class ReplayMarketDataFeed : IMarketDataFeed
     public Task<MarketFeedStatus> StopAsync(CancellationToken cancellationToken = default)
     {
         _run?.Cancel();
+        var play = _play;
+        _play = null;
+        if (play is not null)
+        {
+            try
+            {
+                play.Wait(TimeSpan.FromSeconds(2));
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (AggregateException)
+            {
+            }
+        }
+
         lock (_gate)
         {
             _status = _status with { Running = false, Health = MarketFeedHealth.Idle, Detail = "stopped" };

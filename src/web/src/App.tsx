@@ -3,7 +3,7 @@ import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@micros
 import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
 import { ChartPane, type ChartThemeName } from "./ChartPane";
 import { LoginScreen, type FubonStatus } from "./LoginScreen";
-import { LiveRuntimePanel } from "./LiveRuntimePanel";
+import { ChartDesk } from "./ChartDesk";
 import { ResearchPanel } from "./ResearchPanel";
 import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
 
@@ -334,42 +334,19 @@ export function App() {
                 onApplied={applyBacktest}
                 onProgress={setProgress}
               />
-              <LiveRuntimePanel strategyId={selected.id} symbol="TX~" readOnly={readOnly} />
+              <ChartDesk
+                strategyId={selected.id}
+                strategies={strategies}
+                trades={details?.trades ?? []}
+                readOnly={readOnly}
+                onStrategy={(id) => {
+                  setSelectedId(id);
+                  setMode("strategy");
+                }}
+              />
             </>
           )}
           {progress && <p className="research-message">{progress}</p>}
-          {!showingMarket && details && details.trades.length > 0 && (
-            <div className="trades">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Side</th>
-                    <th>Entry</th>
-                    <th>Exit</th>
-                    <th>Prices</th>
-                    <th>Qty</th>
-                    <th>Profit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {details.trades.map((trade) => (
-                    <tr key={trade.tradeNumber}>
-                      <td>{trade.tradeNumber}</td>
-                      <td>{trade.side}</td>
-                      <td>{trade.entrySignal}</td>
-                      <td>{trade.exitSignal}</td>
-                      <td>
-                        {trade.entryPrice} → {trade.exitPrice}
-                      </td>
-                      <td>{trade.quantity}</td>
-                      <td className={profitClass(trade.profit)}>{formatProfit(trade.profit)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </main>
         <aside className="sidebar">
           <h2>Bars</h2>

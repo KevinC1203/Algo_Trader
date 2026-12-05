@@ -17,6 +17,17 @@ public sealed class LiveTradingOptions
     public int StaleTickSeconds { get; init; } = 30;
 
     public string Account { get; init; } = "";
+
+    /// <summary>Paper kill flattens by default. Live flatten still goes through the risk guard.</summary>
+    public bool FlattenOnKill { get; init; } = true;
+
+    public int AuditCapacity { get; init; } = 2000;
+
+    /// <summary>Empty uses data/live-audit.log under the application base directory.</summary>
+    public string AuditPath { get; init; } = "";
+
+    /// <summary>Empty uses data/live-settings under the application base directory.</summary>
+    public string SettingsPath { get; init; } = "";
 }
 
 public sealed class LiveTradingGate
