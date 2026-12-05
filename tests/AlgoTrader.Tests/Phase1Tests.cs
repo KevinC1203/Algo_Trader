@@ -176,7 +176,8 @@ public class Phase1Tests
             new BacktestConfig());
         Assert.Contains(report.Fills, fill => fill.SignalName == "LE");
 
-        var missing = await importer.ImportAsync(new StrategyImportRequest("demo.pine", "//@version=5\nstrategy(\"x\")\n"));
+        var missing = await new Pine2PyScriptImporter(Options.Create(new Pine2PyOptions { Command = "pine2py-not-installed" }))
+            .ImportAsync(new StrategyImportRequest("demo.pine", "//@version=5\nstrategy(\"x\")\n"));
         Assert.False(missing.Success);
         Assert.Contains(missing.Diagnostics, line => line.Contains("pine2py", StringComparison.OrdinalIgnoreCase));
     }

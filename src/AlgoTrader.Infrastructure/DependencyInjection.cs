@@ -70,8 +70,15 @@ public static class DependencyInjection
             services.AddSingleton<IFubonHistoricalCandles>(provider => provider.GetRequiredService<RepositoryFubonCandleSource>());
             services.AddSingleton<IFubonIntradaySource>(provider => provider.GetRequiredService<RepositoryFubonCandleSource>());
         }
+        services.Configure<PowerLanguageEngineOptions>(configuration.GetSection(PowerLanguageEngineOptions.SectionName));
         services.AddSingleton<StudyOptimizer>();
-        services.AddSingleton<IBacktestEngine, BacktestEngine>();
+        services.AddSingleton<BacktestEngine>();
+        services.AddSingleton<IBacktestEngine>(provider =>
+        {
+            var barClose = provider.GetRequiredService<BacktestEngine>();
+            var engine = provider.GetRequiredService<IOptions<PowerLanguageEngineOptions>>().Value.Engine;
+            return PowerLanguageEngineOptions.UseLegacy(engine) ? barClose : new Pl2csBacktestEngine(barClose);
+        });
         services.AddSingleton<EventBacktestEngine>();
         services.AddSingleton<ResearchOptimizer>();
         services.AddSingleton<IParameterOptimizer, GridParameterOptimizer>();
@@ -106,7 +113,16 @@ public static class DependencyInjection
         services.AddSingleton<PaperFillSimulator>();
         services.AddSingleton<IPaperFillSimulator>(provider => provider.GetRequiredService<PaperFillSimulator>());
         services.AddSingleton<ICustomFunctionRegistry, CustomFunctionRegistry>();
-        services.AddSingleton<IPowerLanguageCompiler, PowerLanguageCompiler>();
+        services.AddSingleton<IPowerLanguageCompiler>(provider =>
+        {
+            var engine = provider.GetRequiredService<IOptions<PowerLanguageEngineOptions>>().Value.Engine;
+            if (PowerLanguageEngineOptions.UseLegacy(engine))
+            {
+                return new PowerLanguageCompiler(provider.GetRequiredService<ICustomFunctionRegistry>());
+            }
+
+            return new Pl2csPowerLanguageCompiler();
+        });
         services.AddSingleton<Pine2PyScriptImporter>();
         services.AddSingleton<IPineScriptImporter>(provider => provider.GetRequiredService<Pine2PyScriptImporter>());
         services.AddSingleton<IStrategyImporter, PowerLanguageStrategyImporter>();

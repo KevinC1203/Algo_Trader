@@ -6,16 +6,29 @@ namespace AlgoTrader.Tests;
 public class FubonSdkActivatorTests
 {
     [Fact]
-    public void Test_environment_uses_int_int_string_constructor_with_30_and_2()
+    public void Test_environment_uses_string_url_constructor_when_available()
     {
         var (instance, error) = FubonSdkActivator.Create(
-            typeof(FakeFubonSdk),
+            typeof(FakeFubonSdkV25),
+            FubonEnvironment.Test,
+            new FubonNeoOptions());
+        Assert.Null(error);
+        var typed = Assert.IsType<FakeFubonSdkV25>(instance);
+        Assert.Equal("url", typed.Mode);
+        Assert.Equal(FubonSdkGateway.TestSocket, typed.SocketUrl);
+    }
+
+    [Fact]
+    public void Test_environment_uses_ulong_long_string_when_that_is_the_only_triple()
+    {
+        var (instance, error) = FubonSdkActivator.Create(
+            typeof(FakeFubonSdkPing),
             FubonEnvironment.Test,
             new FubonNeoOptions { TestConstructorArg1 = 30, TestConstructorArg2 = 2 });
         Assert.Null(error);
-        var typed = Assert.IsType<FakeFubonSdk>(instance);
-        Assert.Equal(30, typed.First);
-        Assert.Equal(2, typed.Second);
+        var typed = Assert.IsType<FakeFubonSdkPing>(instance);
+        Assert.Equal(30ul, typed.PongInterval);
+        Assert.Equal(2L, typed.MissedCount);
         Assert.Equal(FubonSdkGateway.TestSocket, typed.SocketUrl);
     }
 
@@ -23,30 +36,50 @@ public class FubonSdkActivatorTests
     public void Production_uses_parameterless_constructor()
     {
         var (instance, error) = FubonSdkActivator.Create(
-            typeof(FakeFubonSdk),
+            typeof(FakeFubonSdkV25),
             FubonEnvironment.Production,
             new FubonNeoOptions());
         Assert.Null(error);
-        Assert.IsType<FakeFubonSdk>(instance);
+        Assert.IsType<FakeFubonSdkV25>(instance);
     }
 
-    public sealed class FakeFubonSdk
+    public sealed class FakeFubonSdkV25
     {
-        public FakeFubonSdk()
+        public FakeFubonSdkV25()
         {
+            Mode = "default";
         }
 
-        public FakeFubonSdk(int first, int second, string socketUrl)
+        public FakeFubonSdkV25(string socketUrl)
         {
-            First = first;
-            Second = second;
+            Mode = "url";
             SocketUrl = socketUrl;
         }
 
-        public int First { get; }
+        public FakeFubonSdkV25(ulong pongInterval, long missedCount, string socketUrl)
+        {
+            Mode = "ping";
+            SocketUrl = socketUrl;
+        }
 
-        public int Second { get; }
+        public string Mode { get; }
 
         public string? SocketUrl { get; }
+    }
+
+    public sealed class FakeFubonSdkPing
+    {
+        public FakeFubonSdkPing(ulong pongInterval, long missedCount, string socketUrl)
+        {
+            PongInterval = pongInterval;
+            MissedCount = missedCount;
+            SocketUrl = socketUrl;
+        }
+
+        public ulong PongInterval { get; }
+
+        public long MissedCount { get; }
+
+        public string SocketUrl { get; }
     }
 }

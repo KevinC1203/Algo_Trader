@@ -9,4 +9,8 @@
   <Folder Name="/tests/">
     <Project Path="tests/AlgoTrader.Tests/AlgoTrader.Tests.csproj" />
   </Folder>
+  <Folder Name="/external/">
+    <Project Path="external/PL2CS/src/PL2CS.Core/PL2CS.Core.csproj" />
+    <Project Path="external/PL2CS/src/PL2CS.Runtime/PL2CS.Runtime.csproj" />
+  </Folder>
 </Solution>

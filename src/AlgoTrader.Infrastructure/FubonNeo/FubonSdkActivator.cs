@@ -4,7 +4,10 @@ using AlgoTrader.Application.Abstractions;
 
 namespace AlgoTrader.Infrastructure.FubonNeo;
 
-/// <summary>Creates <c>FubonSDK</c> instances without a compile-time reference (constructor shapes differ by SDK build).</summary>
+/// <summary>
+/// Creates <c>FubonSDK</c> instances without a compile-time reference.
+/// FubonNeo 2.5.0 test ctors: <c>FubonSDK(string url)</c> or <c>FubonSDK(ulong pongInterval, long missedCount, string url)</c>.
+/// </summary>
 internal static class FubonSdkActivator
 {
     public static (object? Instance, string? Error) Create(Type sdkType, FubonEnvironment environment, FubonNeoOptions options)
@@ -15,11 +18,19 @@ internal static class FubonSdkActivator
                 ? FubonSdkGateway.TestSocket
                 : options.TestWebSocketUrl!;
             var attempted = new List<string>();
+
+            if (TryActivate(sdkType, [url], out var urlOnly))
+            {
+                return (urlOnly, null);
+            }
+
+            attempted.Add($"(\"{url}\")");
+
             foreach (var (first, second) in TestArgumentPairs(options))
             {
-                if (TryInvokeIntIntString(sdkType, first, second, url, out var instance))
+                if (TryActivate(sdkType, [first, second, url], out var triple))
                 {
-                    return (instance, null);
+                    return (triple, null);
                 }
 
                 attempted.Add($"({first}, {second}, \"{url}\")");
@@ -30,7 +41,7 @@ internal static class FubonSdkActivator
                 "Could not construct FubonSDK for the test environment. "
                 + $"Tried: {string.Join(", ", attempted)}. "
                 + available
-                + " Set FubonNeo:TestConstructorArg1 and TestConstructorArg2 in appsettings (official samples often use 30 and 2).");
+                + " Configure FubonNeo:TestWebSocketUrl or TestConstructorArg1/2 (ping interval and missed pong count; see ping/pong guide).");
         }
 
         return CreateParameterless(sdkType);
@@ -71,23 +82,26 @@ internal static class FubonSdkActivator
         }
     }
 
-    private static bool TryInvokeIntIntString(Type sdkType, int first, int second, string url, out object? instance)
+    private static bool TryActivate(Type sdkType, IReadOnlyList<object?> templateArgs, out object? instance)
     {
         instance = null;
         foreach (var ctor in sdkType.GetConstructors(BindingFlags.Public | BindingFlags.Instance))
         {
             var parameters = ctor.GetParameters();
-            if (parameters.Length != 3
-                || parameters[0].ParameterType != typeof(int)
-                || parameters[1].ParameterType != typeof(int)
-                || parameters[2].ParameterType != typeof(string))
+            if (parameters.Length != templateArgs.Count)
+            {
+                continue;
+            }
+
+            var invokeArgs = new object?[parameters.Length];
+            if (!TryBindArguments(templateArgs, parameters, invokeArgs))
             {
                 continue;
             }
 
             try
             {
-                instance = ctor.Invoke([first, second, url]);
+                instance = ctor.Invoke(invokeArgs);
                 return true;
             }
             catch (TargetInvocationException)
@@ -100,6 +114,59 @@ internal static class FubonSdkActivator
 
         return false;
     }
+
+    private static bool TryBindArguments(
+        IReadOnlyList<object?> templateArgs,
+        ParameterInfo[] parameters,
+        object?[] invokeArgs)
+    {
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var value = templateArgs[i];
+            var parameterType = parameters[i].ParameterType;
+            if (parameterType == typeof(string))
+            {
+                if (value is not string text)
+                {
+                    return false;
+                }
+
+                invokeArgs[i] = text;
+                continue;
+            }
+
+            if (!IsNumeric(parameterType))
+            {
+                return false;
+            }
+
+            if (value is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                invokeArgs[i] = Convert.ChangeType(value, parameterType);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsNumeric(Type type) =>
+        type == typeof(int)
+        || type == typeof(long)
+        || type == typeof(ulong)
+        || type == typeof(uint)
+        || type == typeof(short)
+        || type == typeof(ushort)
+        || type == typeof(byte)
+        || type == typeof(sbyte);
 
     private static string DescribeConstructors(Type sdkType)
     {

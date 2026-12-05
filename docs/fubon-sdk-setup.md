@@ -10,27 +10,35 @@ AlgoTrader **不會**把 `FubonNeo.nupkg` 提交到 git。SDK 只透過 `src/Alg
 
 ## 2. 安裝方式（擇一）
 
-### 方式 A：NuGet 本機來源（建議）
+### 方式 A：一鍵腳本（建議）
+
+在 repo 根目錄：
+
+**Windows（PowerShell）：**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/install-fubon-sdk.ps1
+```
+
+**Linux / macOS：**
+
+```bash
+bash scripts/install-fubon-sdk.sh
+```
+
+腳本會下載 `FubonNeo.2.5.0.nupkg` 到 `packages/fubon/`、建立 `nuget.config`、執行 `dotnet restore`。
+只要該 nupkg 存在，`Infrastructure.csproj` 會**自動**加入 `PackageReference`（不必手改 csproj）。
+
+### 方式 B：手動 NuGet 本機來源
 
 ```bash
 mkdir -p packages/fubon
 # 將 FubonNeo.2.5.0.nupkg 複製到 packages/fubon/
 cp nuget.config.example nuget.config
-```
-
-在 `src/AlgoTrader.Infrastructure/AlgoTrader.Infrastructure.csproj` 加入（僅本機，勿 commit nupkg）：
-
-```xml
-<ItemGroup>
-  <PackageReference Include="FubonNeo" Version="2.5.0" />
-</ItemGroup>
-```
-
-```bash
 dotnet restore AlgoTrader.slnx
 ```
 
-### 方式 B：指定 DLL 路徑
+### 方式 C：指定 DLL 路徑
 
 解開 nupkg 後找到 `lib/netstandard2.0/FubonNeo.dll`（實際路徑依套件為準），設定：
 
@@ -73,13 +81,18 @@ curl -s http://127.0.0.1:5188/api/market/smoke | jq .sdkLinked
    ```
 
 2. 在 UI 登入畫面選 **測試環境**，帳密或 API Key + `.pfx` 路徑 + 憑證密碼  
-   程式會以反射建立測試用 `FubonSDK`（預設嘗試 `30, 2` 與 `30, 3` + `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`），再呼叫 `Login` / `ApikeyLogin`，成功後反射呼叫 `InitRealtime`。若仍失敗，在 `appsettings.json` 調整：
+   SDK **2.5.0** 測試建構式為 `new FubonSDK("wss://neoapitest.fbs.com.tw/TASP/XCPXWS")`，或
+   `new FubonSDK(30, 2, "wss://...")`（`ulong` ping 秒數、`long` 連續未收到 pong 次數）。
+   程式會先嘗試單一 URL，再嘗試 `(30,2)`、`(30,3)`，再呼叫 `Login` / `ApikeyLogin` 與 `InitRealtime`。
+   可選設定：
    ```json
    "FubonNeo": {
+     "TestWebSocketUrl": "wss://neoapitest.fbs.com.tw/TASP/XCPXWS",
      "TestConstructorArg1": 30,
      "TestConstructorArg2": 2
    }
    ```
+   連線參數說明見 [ping/pong 文件](https://www.fbs.com.tw/TradeAPI/docs/trading/guide/advance/ping_pong.txt)。
 
 3. 或 REST：
 

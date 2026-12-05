@@ -22,10 +22,10 @@ public sealed class FubonNeoOptions
     /// </summary>
     public string? SdkAssemblyPath { get; set; }
 
-    /// <summary>First integer passed to the test-environment <c>FubonSDK</c> constructor (default 30).</summary>
+    /// <summary>Test ping interval (seconds) for <c>FubonSDK(ulong, long, string)</c> (default 30).</summary>
     public int TestConstructorArg1 { get; set; } = 30;
 
-    /// <summary>Second integer for test <c>FubonSDK</c> (official samples often use 2, not 3).</summary>
+    /// <summary>Missed pong count before disconnect for the 3-arg test ctor (default 2).</summary>
     public int TestConstructorArg2 { get; set; } = 2;
 
     /// <summary>Test WebSocket URL; defaults to <see cref="FubonSdkGateway.TestSocket"/>.</summary>

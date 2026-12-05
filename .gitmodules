@@ -1,0 +1,6 @@
+[submodule "external/PL2CS"]
+	path = external/PL2CS
+	url = https://github.com/KevinC1203/PL2CS.git
+[submodule "external/pine2py"]
+	path = external/pine2py
+	url = https://github.com/KevinC1203/pine2py.git
