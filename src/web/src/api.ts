@@ -230,6 +230,51 @@ export async function startRunner(strategyId: string, symbol: string, intrabarOr
   return (await response.json()) as RunnerStatus;
 }
 
+export type TickLiveStatus = {
+  running: boolean;
+  mode: string;
+  trigger: string;
+  symbol: string;
+  ticksSeen: number;
+  ordersSent: number;
+  ordersRejected: number;
+  killed: boolean;
+  feedHealth: string;
+  detail: string;
+  reconciliation: string;
+};
+
+export function fetchTickLive(readOnly: boolean): Promise<TickLiveStatus> {
+  return read("/api/live/tick/status", readOnly);
+}
+
+export async function startTickLive(body: {
+  strategyId: string;
+  symbol: string;
+  mode: "paper" | "live";
+  trigger: "tick" | "bar";
+  confirmLive: boolean;
+}): Promise<TickLiveStatus> {
+  const response = await fetch("/api/live/tick/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new ApiError(text || response.statusText, response.status);
+  }
+  return (await response.json()) as TickLiveStatus;
+}
+
+export async function killLive(): Promise<TickLiveStatus> {
+  const response = await fetch("/api/live/kill", { method: "POST" });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as TickLiveStatus;
+}
+
 export async function stopRunner(): Promise<RunnerStatus> {
   const response = await fetch("/api/live/runner/stop", { method: "POST" });
   if (!response.ok) {

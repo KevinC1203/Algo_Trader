@@ -39,6 +39,29 @@ public static class LiveRuntimeEndpoints
             await hub.Clients.All.SendAsync("runner", snapshot).ConfigureAwait(false);
             return Results.Ok(snapshot);
         });
+
+        app.MapGet("/api/live/tick/status", (ITickLiveRunner runner) => Results.Ok(runner.Snapshot));
+        app.MapGet("/api/live/audit", (ILiveAuditLog audit) => Results.Ok(audit.Recent()));
+        app.MapPost("/api/live/tick/start", async (TickLiveStartDto body, ITickLiveRunner runner, IHubContext<LiveHub> hub) =>
+        {
+            var snapshot = await runner.StartAsync(body.ToRequest()).ConfigureAwait(false);
+            await hub.Clients.All.SendAsync("tick-live", snapshot).ConfigureAwait(false);
+            return string.Equals(body.Mode, "live", StringComparison.OrdinalIgnoreCase) && !snapshot.Running
+                ? Results.BadRequest(snapshot)
+                : Results.Ok(snapshot);
+        });
+        app.MapPost("/api/live/tick/stop", async (ITickLiveRunner runner, IHubContext<LiveHub> hub) =>
+        {
+            var snapshot = await runner.StopAsync().ConfigureAwait(false);
+            await hub.Clients.All.SendAsync("tick-live", snapshot).ConfigureAwait(false);
+            return Results.Ok(snapshot);
+        });
+        app.MapPost("/api/live/kill", async (ITickLiveRunner runner, IHubContext<LiveHub> hub) =>
+        {
+            var snapshot = await runner.KillAsync().ConfigureAwait(false);
+            await hub.Clients.All.SendAsync("tick-live", snapshot).ConfigureAwait(false);
+            return Results.Ok(snapshot);
+        });
     }
 
     private sealed record LiveStreamStartDto(string Symbol, bool ReplaySampleTicks)
@@ -49,5 +72,17 @@ public static class LiveRuntimeEndpoints
     private sealed record LiveRunnerStartDto(string StrategyId, string Symbol, bool IntrabarOrderGeneration, Dictionary<string, double>? Inputs)
     {
         public LiveRunnerStartRequest ToRequest() => new(StrategyId, Symbol, IntrabarOrderGeneration, Inputs);
+    }
+
+    private sealed record TickLiveStartDto(string StrategyId, string Symbol, string? Mode, string? Trigger, bool ConfirmLive, string? PineSource)
+    {
+        public TickLiveStart ToRequest() => new(
+            StrategyId,
+            Symbol,
+            string.Equals(Mode, "live", StringComparison.OrdinalIgnoreCase) ? TickRunMode.Live : TickRunMode.Paper,
+            string.Equals(Trigger, "bar", StringComparison.OrdinalIgnoreCase) ? TickTrigger.BarClose : TickTrigger.Tick,
+            ConfirmLive,
+            PineSource,
+            null);
     }
 }

@@ -113,6 +113,16 @@ public static class DependencyInjection
         services.AddSingleton<ILiveMarketStream>(provider => provider.GetRequiredService<LiveMarketStreamService>());
         services.AddSingleton<LiveStrategyRunner>();
         services.AddSingleton<ILiveStrategyRunner>(provider => provider.GetRequiredService<LiveStrategyRunner>());
+        services.Configure<LiveTradingOptions>(configuration.GetSection(LiveTradingOptions.SectionName));
+        services.AddSingleton(provider => provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<LiveTradingOptions>>().Value);
+        services.AddSingleton<LiveTradingGate>();
+        services.AddSingleton<ILiveAuditLog, LiveAuditLog>();
+        services.AddSingleton<ReplayMarketDataFeed>();
+        services.AddSingleton<FubonReflectionTickFeed>();
+        services.AddSingleton<IMarketDataFeed>(provider => provider.GetRequiredService<ReplayMarketDataFeed>());
+        services.AddSingleton<FubonVenue>();
+        services.AddSingleton<TickLiveRunner>();
+        services.AddSingleton<ITickLiveRunner>(provider => provider.GetRequiredService<TickLiveRunner>());
         services.AddSingleton<IBrokerPositionSource, NullBrokerPositionSource>();
         services.Configure<TelegramOptions>(configuration.GetSection(TelegramOptions.SectionName));
         services.AddHttpClient(TelegramNotificationService.HttpClientName);

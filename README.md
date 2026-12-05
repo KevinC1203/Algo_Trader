@@ -60,8 +60,8 @@ Kevin's roadmap uses a different phase numbering than the notes below. Phase 0 i
 | | Backtest report | Paper trading | Live broker orders |
 | --- | --- | --- | --- |
 | Native C# `IStrategy` | Bar-close engine and the event venue | Desired orders go to the paper coordinator | Waits on a Fubon venue |
-| PowerLanguage (PL2CS `d7de46d`) | PL2CS engine, mapped to `BacktestReport` | `OnBarClose` submits `LiveSession` intents to the paper book | Not sent. There is no Fubon order venue yet |
-| Pine (`pine2py` `6a55a2a`, IR v1) | `pine2py backtest` when the CLI is installed, mapped to `BacktestReport` | IR `strategy.entry` / `strategy.close` submit paper orders | Not sent. `pine2py live-replay` prints the shared v1 intents |
+| PowerLanguage (PL2CS `d7de46d`) | PL2CS engine, mapped to `BacktestReport` | Tick or bar-close `LiveSession` intents go to the paper venue | `FubonVenue` only after `LiveTrading:Enabled`, environment `Test`, and a UI confirmation. Default is off |
+| Pine (`pine2py` `6a55a2a`, IR v1) | `pine2py backtest` when the CLI is installed, mapped to `BacktestReport` | IR orders, or a JSON-line `tools/pine_live_bridge.py` session per tick | Same gate as PowerLanguage. The bridge does not call Fubon |
 
 `PowerLanguage:Engine=Legacy` keeps the Batch-1 interpreter. Details are in [docs/pl2cs.md](docs/pl2cs.md) and [docs/pine2py.md](docs/pine2py.md).
 
