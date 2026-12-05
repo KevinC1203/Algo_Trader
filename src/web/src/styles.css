@@ -144,48 +144,41 @@ h2, h3 { font-size: 14px; color: var(--muted); }
 }
 .trades th, .research-results th { color: var(--muted); font-weight: 600; }
 
-.import-dock {
-  flex: none;
-  width: 40px;
-  border-left: 1px solid var(--border);
-  background: var(--surface);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
+.strategy-wrap { position: relative; }
+.strategy-row { display: flex; align-items: center; }
+.strategy-add {
+  align-items: center;
+  justify-content: center;
+  min-height: 92px;
+  gap: var(--space-1);
 }
-.import-dock.open { width: min(320px, 28vw); }
-.import-dock-toggle {
-  writing-mode: vertical-rl;
-  align-self: stretch;
-  border: 0;
-  border-radius: 0;
-  background: var(--surface-2);
-  color: var(--text);
-  letter-spacing: 0.08em;
+.strategy-add .plus { font-size: 32px; line-height: 1; color: var(--accent); }
+.strategy-delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  line-height: 1;
 }
-.import-dock.open .import-dock-toggle { writing-mode: horizontal-tb; }
-.import-dock-body {
-  overflow: auto;
-  padding: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.import-dock-body h2, .import-dock-body h3 { margin: 0; font-size: var(--text-md); }
-.import-dock-body label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: var(--text-sm); }
-.import-dock-body input, .import-dock-body select, .import-dock-body textarea {
+.strategy-dialog { width: min(420px, 100%); max-height: min(720px, 90vh); overflow: auto; }
+.strategy-dialog label { flex-direction: column; align-items: stretch; }
+.strategy-dialog label input,
+.strategy-dialog label select,
+.strategy-dialog label textarea {
   width: 100%;
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
-.import-source textarea { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.dialog-head h2 { margin: 0; }
+.dialog-close { width: 32px; height: 32px; padding: 0; font-size: 20px; line-height: 1; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.import-source textarea { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; min-height: 140px; }
 .import-errors { margin: 0; padding-left: 1.1rem; color: var(--down); font-size: var(--text-sm); }
-.import-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.import-list li { display: flex; gap: var(--space-2); align-items: stretch; }
-.import-list li button:first-child { flex: 1; text-align: left; display: flex; flex-direction: column; }
 
 .sidebar {
   width: 320px;

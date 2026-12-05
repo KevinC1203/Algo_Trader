@@ -58,8 +58,8 @@ public sealed class SampleMarketLibrary
         var bars = new List<Bar>(300);
         var price = 22800d;
         // Six regimes of 50 bars. The slope flips hard enough for RSI(14) to cross 30 and 70,
-        // and for a close-cross study to enter and exit. The path is fixed for a given date.
-        double[] slopes = [8, -9, 7, -8, 6, -7];
+        // and the move is wide enough for the bundled RSI strategy's 4% / 2% exits to close.
+        double[] slopes = [16, -18, 14, -16, 12, -14];
         for (var i = 1; i <= 300; i++)
         {
             var slope = slopes[(i - 1) / 50];

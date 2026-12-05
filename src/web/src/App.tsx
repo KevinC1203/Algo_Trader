@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
+import { deleteStrategy, fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
 import { ChartPane, type ChartThemeName } from "./ChartPane";
 import { LoginScreen, type FubonStatus } from "./LoginScreen";
 import { ChartDesk } from "./ChartDesk";
+import { NewStrategyDialog } from "./NewStrategyDialog";
 import { ResearchPanel } from "./ResearchPanel";
-import { StrategyImportDock } from "./StrategyImportDock";
 import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
 
 const narrowQuery = "(max-width: 800px)";
@@ -45,6 +45,8 @@ export function App() {
   const [fubon, setFubon] = useState<FubonStatus | null>(null);
   const [loginOpen, setLoginOpen] = useState(true);
   const [theme, setTheme] = useState<ChartThemeName>(() => (localStorage.getItem("algotrader.theme") === "light" ? "light" : "dark"));
+  const [importOpen, setImportOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<StrategySummary | null>(null);
   const connectionRef = useRef<HubConnection | null>(null);
 
   useEffect(() => {
@@ -326,34 +328,6 @@ export function App() {
           )}
           {progress && <p className="research-message">{progress}</p>}
         </main>
-        <StrategyImportDock
-          strategies={strategies}
-          selectedId={selectedId}
-          readOnly={readOnly}
-          onImported={(id) => {
-            localStorage.setItem(`algotrader.desk.${id}`, "description");
-            void fetchStrategies(readOnly).then((rows) => {
-              setStrategies(rows);
-              setSelectedId(id);
-              setMode("strategy");
-            });
-          }}
-          onSelect={(id) => {
-            localStorage.setItem(`algotrader.desk.${id}`, "description");
-            setSelectedId(id);
-            setMode("strategy");
-          }}
-          onDeleted={(id) => {
-            void fetchStrategies(readOnly).then((rows) => {
-              setStrategies(rows);
-              if (selectedId === id) {
-                setSelectedId("");
-                setMode("market");
-                setDetails(null);
-              }
-            });
-          }}
-        />
         <aside className="sidebar">
           <h2>Bars</h2>
           <div className="bar-types">
@@ -379,7 +353,7 @@ export function App() {
           <h2>Strategies</h2>
           <ul>
             {strategies.map((strategy) => (
-              <li key={strategy.id}>
+              <li key={strategy.id} className="strategy-wrap">
                 <button
                   type="button"
                   className={!showingMarket && strategy.id === selectedId ? "strategy selected" : "strategy"}
@@ -393,17 +367,86 @@ export function App() {
                     {strategy.symbol} · {strategy.timeframe}
                   </span>
                   <span className="strategy-row">
-                    <em>{strategy.engine === "native" ? "Native" : "PowerLanguage"}</em>
+                    <em>{engineLabel(strategy)}</em>
                     <strong className={profitClass(strategy.netProfit)}>{formatProfit(strategy.netProfit)}</strong>
                   </span>
                 </button>
+                {strategy.status === "Imported" && (
+                  <button
+                    type="button"
+                    className="strategy-delete"
+                    aria-label={`刪除 ${strategy.name}`}
+                    disabled={readOnly}
+                    onClick={() => setPendingDelete(strategy)}
+                  >
+                    ×
+                  </button>
+                )}
               </li>
             ))}
+            <li>
+              <button type="button" className="strategy strategy-add" disabled={readOnly} onClick={() => setImportOpen(true)}>
+                <span className="plus" aria-hidden="true">+</span>
+                <span>新增策略</span>
+              </button>
+            </li>
           </ul>
         </aside>
       </div>
+      <NewStrategyDialog
+        open={importOpen}
+        readOnly={readOnly}
+        onClose={() => setImportOpen(false)}
+        onImported={(id) => {
+          localStorage.setItem(`algotrader.desk.${id}`, "description");
+          void fetchStrategies(readOnly).then((rows) => {
+            setStrategies(rows);
+            setSelectedId(id);
+            setMode("strategy");
+          });
+        }}
+      />
+      {pendingDelete && (
+        <div className="login-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingDelete(null); }}>
+          <div className="login-card strategy-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-strategy-title">
+            <h2 id="delete-strategy-title">刪除策略</h2>
+            <p>刪除「{pendingDelete.name}」？內建策略不受影響。</p>
+            <div className="dialog-actions">
+              <button type="button" className="secondary" onClick={() => setPendingDelete(null)}>取消</button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  const id = pendingDelete.id;
+                  setPendingDelete(null);
+                  void deleteStrategy(id).then(() => fetchStrategies(readOnly)).then((rows) => {
+                    setStrategies(rows);
+                    if (selectedId === id) {
+                      setSelectedId("");
+                      setMode("market");
+                      setDetails(null);
+                    }
+                  });
+                }}
+              >
+                刪除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function engineLabel(strategy: StrategySummary): string {
+  if (strategy.engine === "native") {
+    return "Native";
+  }
+  if (strategy.engine === "pine" || (strategy.engine === "imported" && strategy.windowNote.startsWith("Pine"))) {
+    return "Pine";
+  }
+  return "PowerLanguage";
 }
 
 function formatProfit(value: number | null): string {

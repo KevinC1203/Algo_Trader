@@ -86,4 +86,46 @@ public class StrategyImportApiTests
         Assert.Equal("imported", details.GetProperty("engine").GetString());
         Assert.Contains("TXF", details.GetProperty("description").GetString());
     }
+
+    [Fact]
+    public async Task Pine_rsi_strategy_trades_the_one_minute_sample()
+    {
+        var source = File.ReadAllText(FindRsiStrategy());
+        await using var factory = IsolatedWebApp.Create();
+        var client = factory.CreateClient();
+        var created = await client.PostAsJsonAsync("/api/strategies/import", new
+        {
+            name = "RSI Mean Reversion",
+            symbol = "TXF",
+            timeframe = "1 min",
+            language = "pine",
+            fileName = "rsi_strategy.pine",
+            source,
+        });
+        var body = await created.Content.ReadAsStringAsync();
+        Assert.True(created.IsSuccessStatusCode, body);
+        var id = JsonDocument.Parse(body).RootElement.GetProperty("id").GetString();
+        var details = await client.GetFromJsonAsync<JsonElement>($"/api/strategies/{id}");
+        Assert.Equal("TXF", details.GetProperty("symbol").GetString());
+        Assert.Equal("1 min", details.GetProperty("timeframe").GetString());
+        Assert.True(details.GetProperty("tradeCount").GetInt32() > 0);
+        Assert.StartsWith("Pine", details.GetProperty("windowNote").GetString());
+    }
+
+    private static string FindRsiStrategy()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var path = Path.Combine(dir.FullName, "external", "pine2py", "examples", "rsi_strategy.pine");
+            if (File.Exists(path))
+            {
+                return path;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new FileNotFoundException("rsi_strategy.pine");
+    }
 }

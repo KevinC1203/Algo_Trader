@@ -91,7 +91,7 @@ export function ChartDesk({ strategyId, strategies, trades, readOnly, descriptio
 
 function BacktestReport({ trades }: { trades: TradeDto[] }) {
   if (trades.length === 0) {
-    return null;
+    return <p className="muted">無交易</p>;
   }
 
   return (

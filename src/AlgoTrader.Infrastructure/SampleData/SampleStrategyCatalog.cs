@@ -1,10 +1,12 @@
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Application.Backtesting;
 using AlgoTrader.Application.Charts;
+using AlgoTrader.Application.Market;
 using AlgoTrader.Application.PowerLanguage;
 using AlgoTrader.Application.Strategies;
 using AlgoTrader.Domain.Backtest;
 using AlgoTrader.Domain.Market;
+using AlgoTrader.Domain.Sessions;
 using AlgoTrader.Domain.Trading;
 
 namespace AlgoTrader.Infrastructure.SampleData;
@@ -152,7 +154,14 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
 
         var id = string.IsNullOrWhiteSpace(request.Name) ? imported.StrategyId : StrategyImportNames.Slug(request.Name);
         var displayName = string.IsNullOrWhiteSpace(request.Name) ? imported.Name ?? id : request.Name.Trim();
-        var chart = RunImported(id, displayName, imported.CreateStrategy, imported.CreateWithInputs, request.Symbol, request.Timeframe);
+        var chart = RunImported(
+            id,
+            displayName,
+            imported.CreateStrategy,
+            imported.CreateWithInputs,
+            request.Symbol,
+            request.Timeframe,
+            fileName.EndsWith(".pine", StringComparison.OrdinalIgnoreCase));
         if (fileName.EndsWith(".pine", StringComparison.OrdinalIgnoreCase))
         {
             RememberPineSource(chart.Id, request.Content);
@@ -247,12 +256,17 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
         Func<IStrategy> create,
         Func<IReadOnlyDictionary<string, double>, IStrategy>? withInputs,
         string? symbol,
-        string? timeframe)
+        string? timeframe,
+        bool pine)
     {
-        var bars = _library.File("tx-5min-20241029.csv");
-        var report = _engine.Run((withInputs ?? (_ => create()))(new Dictionary<string, double>()), DemoData(), new BacktestConfig());
-        var displaySymbol = string.IsNullOrWhiteSpace(symbol) ? "TXF" : symbol.Trim();
-        var displayTime = string.IsNullOrWhiteSpace(timeframe) ? "1 min" : timeframe.Trim();
+        var (bars, minutes) = ImportedSeries(timeframe);
+        var series = new MultiDataSeries(
+        [
+            new DataStream(1, Instrument.TaiwanIndexFutures, Timeframe.Minutes(minutes), bars, MaxBarsBack: 1),
+        ]);
+        var report = _engine.Run((withInputs ?? (_ => create()))(new Dictionary<string, double>()), series, new BacktestConfig());
+        var displaySymbol = string.IsNullOrWhiteSpace(symbol) ? SampleMarketLibrary.Symbol : symbol.Trim();
+        var displayTime = $"{minutes} min";
         return new StrategyChart(
             id,
             name,
@@ -263,12 +277,36 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             $"{name}，{displaySymbol} {displayTime}。回測使用內建 TX 日盤樣本。",
             report.NetProfit,
             report.TradeCount,
-            "Backtest of the imported study on the sample session.",
+            pine
+                ? "Pine study backtested on the sample session."
+                : "PowerLanguage study backtested on the sample session.",
             bars,
             report.Signals,
             report.Trades,
             report.WinRate,
             report.MaxDrawdown);
+    }
+
+    private static (IReadOnlyList<Bar> Bars, int Minutes) ImportedSeries(string? timeframe)
+    {
+        var minutes = 1;
+        if (!string.IsNullOrWhiteSpace(timeframe))
+        {
+            var digits = new string(timeframe.Where(char.IsDigit).ToArray());
+            if (int.TryParse(digits, out var parsed) && parsed > 0)
+            {
+                minutes = parsed;
+            }
+        }
+
+        var oneMinute = SampleMarketLibrary.BuildTaiwanIndexOneMinute(new DateOnly(2024, 10, 29));
+        if (minutes <= 1)
+        {
+            return (oneMinute, 1);
+        }
+
+        var aggregated = new BarAggregator().AggregateSessionMinutes(oneMinute, minutes, TradingSession.TaiwanIndexFutures);
+        return (aggregated.Count > 0 ? aggregated : oneMinute, aggregated.Count > 0 ? minutes : 1);
     }
 
     private MultiDataSeries DemoData()

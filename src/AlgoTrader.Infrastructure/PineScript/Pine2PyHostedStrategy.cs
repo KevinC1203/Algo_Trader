@@ -65,7 +65,7 @@ public sealed class Pine2PyHostedStrategy : StrategyBase
                 "--symbol", data.Primary.Instrument.Symbol,
                 "--timezone", "Asia/Taipei",
                 "--mintick", data.Primary.Instrument.TickSize.ToString(CultureInfo.InvariantCulture),
-                "--timeframe", "1",
+                "--timeframe", Math.Max(1, data.Primary.Timeframe.Interval).ToString(CultureInfo.InvariantCulture),
             };
             var (code, _, error) = Pine2PyCli.Run(_options, args);
             if (code != 0 || !File.Exists(tradesPath))
