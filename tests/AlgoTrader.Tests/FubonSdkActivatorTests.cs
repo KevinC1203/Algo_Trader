@@ -49,14 +49,15 @@ public class FubonSdkActivatorTests
     }
 
     [Fact]
-    public void Production_environment_does_not_construct()
+    public void Production_environment_uses_parameterless_constructor()
     {
         var (instance, error) = FubonSdkActivator.Create(
             typeof(FakeFubonSdkV25),
             FubonEnvironment.Production,
             OfficialTestOptions());
-        Assert.Null(instance);
-        Assert.Contains("test environment", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(error);
+        var typed = Assert.IsType<FakeFubonSdkV25>(instance);
+        Assert.Equal("default", typed.Mode);
     }
 
     private static FubonNeoOptions OfficialTestOptions(int arg1 = 30, int arg2 = 2) =>

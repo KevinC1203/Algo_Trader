@@ -15,6 +15,10 @@ internal static class IsolatedWebApp
             builder.UseSetting("LiveTrading:AuditPath", Path.Combine(root, "audit.log"));
             builder.UseSetting("LiveTrading:SettingsPath", Path.Combine(root, "settings"));
             builder.UseSetting("Server:StopExistingListenOnStart", "false");
+            // Integration tests opt out of broker/SDK calls regardless of repo appsettings defaults.
+            builder.UseSetting("LiveTrading:Enabled", "false");
+            builder.UseSetting("LiveTrading:Environment", "Test");
+            builder.UseSetting("FubonNeo:TestWebSocketUrl", "");
         });
     }
 }

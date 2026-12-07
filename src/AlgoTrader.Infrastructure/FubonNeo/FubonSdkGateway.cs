@@ -8,13 +8,14 @@ namespace AlgoTrader.Infrastructure.FubonNeo;
 
 /// <summary>
 /// The only place that talks to the Fubon Neo SDK. Calls are refused unless
-/// <see cref="FubonSdkCallGate"/> allows the official test socket.
+/// <see cref="FubonSdkCallGate"/> allows the configured Test or Production environment.
 /// </summary>
 public sealed class FubonSdkGateway : IFubonSdkClient
 {
     public const string TestSocket = FubonSdkCallGate.OfficialTestWebSocketUrl;
 
     private readonly FubonSdkCallGate _gate;
+    private readonly LiveTradingOptions _live;
     private readonly IFubonSdkTransport _transport;
     private readonly List<FubonBrokerNotice> _notices = [];
 
@@ -35,6 +36,7 @@ public sealed class FubonSdkGateway : IFubonSdkClient
 
     internal FubonSdkGateway(IOptions<FubonNeoOptions> options, LiveTradingOptions live, IFubonSdkTransport? transport)
     {
+        _live = live;
         _gate = new FubonSdkCallGate(live, options.Value.TestWebSocketUrl);
         _transport = transport ?? new FubonSdkReflection(options.Value);
         _transport.Notice += notice =>
@@ -80,9 +82,19 @@ public sealed class FubonSdkGateway : IFubonSdkClient
             return new FubonSdkLoginOutcome(false, false, IsLinked ? reason : LinkDetail, []);
         }
 
-        if (credentials.Environment != FubonEnvironment.Test)
+        if (!LiveTradingEnvironments.TryParse(_live.Environment, out var configured))
         {
-            return new FubonSdkLoginOutcome(false, false, "Fubon SDK login is only sent to the test socket.", []);
+            return new FubonSdkLoginOutcome(false, false, $"LiveTrading:Environment '{_live.Environment}' is not valid.", []);
+        }
+
+        var expected = LiveTradingEnvironments.ToFubonEnvironment(configured);
+        if (credentials.Environment != expected)
+        {
+            return new FubonSdkLoginOutcome(
+                false,
+                false,
+                $"Login environment must be {configured} to match LiveTrading:Environment.",
+                []);
         }
 
         return _transport.Login(credentials);

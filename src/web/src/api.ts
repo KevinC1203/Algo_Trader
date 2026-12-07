@@ -297,6 +297,20 @@ export function fetchLiveTradingStatus(readOnly: boolean): Promise<LiveTradingSt
   return read("/api/live/status", readOnly);
 }
 
+export type LiveTradingConfig = {
+  enabled: boolean;
+  environment: string;
+  environmentValid: boolean;
+  production: boolean;
+  fubonMode: string;
+  enforceTradingHours: boolean;
+  flattenOnKill: boolean;
+};
+
+export function fetchLiveTradingConfig(readOnly: boolean): Promise<LiveTradingConfig> {
+  return read("/api/live/trading-config", readOnly);
+}
+
 export function fetchRunnerStatus(readOnly: boolean): Promise<RunnerStatus> {
   return read("/api/live/runner/status", readOnly);
 }

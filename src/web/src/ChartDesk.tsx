@@ -3,7 +3,9 @@ import {
   ApiError,
   fetchAudit,
   fetchLiveSettings,
+  fetchLiveTradingConfig,
   fetchTickLive,
+  type LiveTradingConfig,
   killLive,
   saveLiveSettings,
   startTickLive,
@@ -136,7 +138,12 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
   const [message, setMessage] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tradingConfig, setTradingConfig] = useState<LiveTradingConfig | null>(null);
   const locked = readOnly || status.running;
+  const production = tradingConfig?.production === true;
+  const confirmLabel = production
+    ? "我確認要在正式環境送出真實委託（真單）"
+    : "我確認這是富邦測試環境委託";
 
   const refresh = useCallback(async () => {
     const [next, rows] = await Promise.all([fetchTickLive(false), fetchAudit(false)]);
@@ -171,6 +178,12 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
     return () => window.clearInterval(timer);
   }, [refresh]);
 
+  useEffect(() => {
+    void fetchLiveTradingConfig(readOnly)
+      .then(setTradingConfig)
+      .catch(() => setTradingConfig(null));
+  }, [readOnly]);
+
   function patch<K extends keyof LiveSettings>(key: K, value: LiveSettings[K]) {
     setForm((current) => (current ? { ...current, [key]: value } : current));
   }
@@ -191,7 +204,13 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
           setFormError(started.detail || "無法啟動。");
           return;
         }
-        setMessage(saved.mode === "live" ? "已送出富邦測試環境啟動。" : "模擬已啟動。");
+        setMessage(
+          saved.mode === "live"
+            ? production
+              ? "已送出正式環境（真單）啟動請求。"
+              : "已送出富邦測試環境啟動。"
+            : "模擬已啟動。",
+        );
       } else {
         setMessage("設定已儲存。");
       }
@@ -234,8 +253,18 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
 
   return (
     <div className="live-settings">
+      <div className="live-env-banner">
+        <span className={`env-badge ${production ? "production" : "test"}`}>
+          {production ? "正式環境（真單）" : "測試環境"}
+        </span>
+        <span className="muted">
+          LiveTrading
+          {tradingConfig ? (tradingConfig.enabled ? " 已啟用" : " 未啟用") : ""}
+          {tradingConfig && !tradingConfig.environmentValid ? " · 環境值無效" : ""}
+        </span>
+      </div>
       <p className="muted">
-        實單與富邦 SDK 只在 LiveTrading:Enabled、Environment = Test、FubonNeo:TestWebSocketUrl 為測試 socket，以及下方確認同時成立時才會送出。這個畫面不能關閉這些閘門。
+        富邦委託仍需伺服器設定 LiveTrading:Enabled、有效環境（Test 或 Production）、下方確認勾選，以及 kill switch／時段／稽核等安全閘門。此畫面不能關閉伺服器端設定。
         {status.running ? " 策略執行中，請先停止後再變更設定。" : ""}
       </p>
       <div className="settings-grid">
@@ -263,7 +292,7 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
           <select value={form.mode} disabled={locked} onChange={(event) => patch("mode", event.target.value as LiveSettings["mode"])}>
             <option value="paper">模擬</option>
             <option value="replay">重播</option>
-            <option value="live">富邦測試</option>
+            <option value="live">{production ? "富邦正式（真單）" : "富邦測試"}</option>
           </select>
         </label>
         <label>
@@ -374,7 +403,7 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
         </button>
         <label className="check">
           <input type="checkbox" checked={confirmLive} disabled={locked} onChange={(event) => setConfirmLive(event.target.checked)} />
-          我確認這是富邦測試環境委託
+          {confirmLabel}
         </label>
         <button
           type="button"

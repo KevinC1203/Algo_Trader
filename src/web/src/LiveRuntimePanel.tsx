@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  fetchLiveTradingConfig,
   fetchLiveTradingStatus,
+  type LiveTradingConfig,
   fetchRunnerStatus,
   fetchStreamStatus,
   fetchTickLive,
@@ -28,14 +30,18 @@ export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
   const [mode, setMode] = useState<"paper" | "live">("paper");
   const [confirmLive, setConfirmLive] = useState(false);
   const [tickStatus, setTickStatus] = useState("idle");
+  const [tradingConfig, setTradingConfig] = useState<LiveTradingConfig | null>(null);
+  const production = tradingConfig?.production === true;
 
   const refresh = useCallback(async () => {
-    const [streamStatus, runnerStatus, tradeStatus, tick] = await Promise.all([
+    const [streamStatus, runnerStatus, tradeStatus, tick, config] = await Promise.all([
       fetchStreamStatus(false),
       fetchRunnerStatus(false),
       fetchLiveTradingStatus(false),
       fetchTickLive(false),
+      fetchLiveTradingConfig(false),
     ]);
+    setTradingConfig(config);
     setTickStatus(
       tick.running
         ? `${tick.mode} ${tick.trigger} ticks=${tick.ticksSeen} sent=${tick.ordersSent} rejected=${tick.ordersRejected} ${tick.reconciliation}`
@@ -133,7 +139,13 @@ export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
         csv: null,
       });
       await refresh();
-      setMessage(mode === "live" ? "Tick runner asked for the Fubon test environment." : "Tick runner started in paper mode.");
+      setMessage(
+        mode === "live"
+          ? production
+            ? "Tick runner asked for Fubon production (real orders)."
+            : "Tick runner asked for the Fubon test environment."
+          : "Tick runner started in paper mode.",
+      );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Tick runner refused.");
     } finally {
@@ -166,6 +178,9 @@ export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
     <section className="panel live-runtime-panel">
       <header className="panel-header">
         <h3>Live runtime</h3>
+        <span className={`env-badge ${production ? "production" : "test"}`}>
+          {production ? "正式環境（真單）" : "測試環境"}
+        </span>
         <span className="pill">{symbol}</span>
       </header>
       <div className="live-runtime-grid">
@@ -207,12 +222,12 @@ export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
             Mode
             <select value={mode} onChange={(event) => setMode(event.target.value as "paper" | "live")}>
               <option value="paper">Paper</option>
-              <option value="live">Fubon test</option>
+              <option value="live">{production ? "Fubon production (real)" : "Fubon test"}</option>
             </select>
           </label>
           <label>
             <input type="checkbox" checked={confirmLive} onChange={(event) => setConfirmLive(event.target.checked)} />
-            I confirm test-environment orders
+            {production ? "I confirm production (real-money) orders" : "I confirm test-environment orders"}
           </label>
           <button
             type="button"

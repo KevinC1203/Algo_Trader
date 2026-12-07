@@ -128,7 +128,8 @@ curl -s http://127.0.0.1:5188/api/market/smoke | jq .sdkLinked
 
 - **勿**把密碼、API Key、憑證密碼寫進 appsettings 並 commit；可用 UI「記住」→ Windows Credential Manager，或環境變數。
 - `Mode: Live` 會選用 `FubonSdkCandleSource` 等 live 埠；若尚未實作完整下載／WS，行為仍以目前分支能力為準。
-- 實單與行情 SDK 只在三個設定同時成立時呼叫：`LiveTrading:Enabled=true`、`LiveTrading:Environment=Test`、`FubonNeo:TestWebSocketUrl=wss://neoapitest.fbs.com.tw/TASP/XCPXWS`。關掉任一個就不會建立 `FubonSDK`，也不會呼叫 `Login`、`FutOpt.PlaceOrder`、`FutOpt.CancelOrder` 或 `FutureOption.Subscribe`。正式環境的 `new FubonSDK()` 不會被使用。
+- 預設為正式環境：`LiveTrading:Enabled=true`、`LiveTrading:Environment=Production`、`FubonNeo:Mode=Live`。此時以 SDK 2.5.0 **無參數建構式** `new FubonSDK()` 連官方正式端點（不需 `TestWebSocketUrl`）。
+- 測試環境：`LiveTrading:Environment=Test` 且 `FubonNeo:TestWebSocketUrl=wss://neoapitest.fbs.com.tw/TASP/XCPXWS`。關閉 `LiveTrading:Enabled` 則不建立 `FubonSDK`、不呼叫下單／訂閱 API。
 - 憑證與密碼用環境變數，不要寫進 appsettings：`FubonNeo__PersonalId`、`FubonNeo__Password`、`FubonNeo__CertificatePath`、`FubonNeo__CertificatePassword`（API Key 登入則用登入畫面的 API Key，或 `FubonNeo__ApiKey` 僅作本機設定，不要 commit）。
 
 ## 6. 即時行情與策略

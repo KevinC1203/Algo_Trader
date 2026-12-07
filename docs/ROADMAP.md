@@ -19,7 +19,7 @@ Acceptance:
 
 - On a Windows box with Fubon Neo 2.5.0 and a test account, set the keys in [fubon-sdk-setup.md](fubon-sdk-setup.md), log in, subscribe to trades, place one limit, and cancel it.
 - A test double still covers the unlinked and gated-off paths. No test loads a production account.
-- `LiveTrading:Enabled`, `Environment=Test`, official `TestWebSocketUrl`, and `confirmLive` still all have to be true. The UI checkbox **我確認這是富邦測試環境委託** stays mandatory.
+- `LiveTrading:Enabled`, valid `Environment` (`Production` or `Test` + official test URL), and `confirmLive` still all have to be true before broker orders. UI confirmation stays mandatory.
 - `FubonSdkCandleSource` can fetch one historical minute series and the test compares it with `BuildTaiwanIndexOneMinute` only as a shape check (end-labeled, UTC+8), not as equal prices.
 
 Risk: wrong argument order on the reflected call sends a real test order. Keep the first call behind the existing gate. Do not add a production environment value that `AllowBrokerOrders` accepts.

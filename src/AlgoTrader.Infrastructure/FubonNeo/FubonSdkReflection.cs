@@ -9,7 +9,7 @@ using AlgoTrader.Domain.Market;
 namespace AlgoTrader.Infrastructure.FubonNeo;
 
 /// <summary>
-/// Calls the documented Fubon Neo 2.5.0 futures surface. The gateway invokes this only after <see cref="FubonSdkCallGate"/> allows the test socket.
+/// Calls the documented Fubon Neo 2.5.0 futures surface. The gateway invokes this only after <see cref="FubonSdkCallGate"/> allows the configured environment.
 /// </summary>
 internal sealed class FubonSdkReflection : IFubonSdkTransport
 {
@@ -36,7 +36,7 @@ internal sealed class FubonSdkReflection : IFubonSdkTransport
             return new FubonSdkLoginOutcome(false, false, "Fubon SDK (FubonNeo) assembly not found. Install the 2.5.0 nupkg or set FubonNeo:SdkAssemblyPath.", []);
         }
 
-        var (instance, constructError) = FubonSdkActivator.Create(sdkType, FubonEnvironment.Test, _options);
+        var (instance, constructError) = FubonSdkActivator.Create(sdkType, credentials.Environment, _options);
         if (instance is null)
         {
             return new FubonSdkLoginOutcome(true, false, constructError ?? "Could not create FubonSDK for the test socket.", []);

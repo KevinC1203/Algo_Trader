@@ -1,7 +1,7 @@
 namespace AlgoTrader.Application.Execution;
 
 /// <summary>
-/// Live broker orders stay off until config, the test environment, and an explicit confirmation all agree.
+/// Live broker orders stay off until config, a recognized Fubon environment, and an explicit confirmation all agree.
 /// </summary>
 public sealed class LiveTradingOptions
 {
@@ -9,8 +9,8 @@ public sealed class LiveTradingOptions
 
     public bool Enabled { get; init; }
 
-    /// <summary>Test or Live. Production orders require Live plus confirmation. The default is Test.</summary>
-    public string Environment { get; init; } = "Test";
+    /// <summary><see cref="LiveTradingEnvironments.Test"/> or <see cref="LiveTradingEnvironments.Production"/>.</summary>
+    public string Environment { get; init; } = LiveTradingEnvironments.Production;
 
     public bool EnforceTradingHours { get; init; } = true;
 
@@ -66,13 +66,16 @@ public sealed class LiveTradingGate
             return false;
         }
 
-        if (!string.Equals(_options.Environment, "Test", StringComparison.OrdinalIgnoreCase))
+        if (!LiveTradingEnvironments.TryParse(_options.Environment, out var environment))
         {
-            reason = "Only the Fubon test environment is enabled. Set LiveTrading:Environment to Test.";
+            reason =
+                $"LiveTrading:Environment must be {LiveTradingEnvironments.Test} or {LiveTradingEnvironments.Production}. Current value is '{_options.Environment}'.";
             return false;
         }
 
-        reason = "Test-environment live orders are allowed.";
+        reason = LiveTradingEnvironments.IsProduction(environment)
+            ? "Production-environment live orders are allowed."
+            : "Test-environment live orders are allowed.";
         return true;
     }
 
