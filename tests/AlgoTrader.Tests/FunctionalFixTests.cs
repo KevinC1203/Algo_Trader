@@ -87,6 +87,10 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
             Assert.Equal(upload.Bars, chart.Bars.Count);
             Assert.Equal(report.ClosedTradeNet, report.NetProfit);
             Assert.Equal(report.NetIncludingOpen, report.ClosedTradeNet + report.OpenPositionProfit);
+            Assert.DoesNotContain(
+                catalog.List(),
+                item => item.Id.Equals(BuiltInStrategies.DefaultId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(item.Engine, "imported", StringComparison.OrdinalIgnoreCase));
         }
         finally
         {
@@ -143,6 +147,12 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
 
         var inputs = await client.GetAsync("/api/strategies/no-such-strategy/inputs");
         Assert.Equal(HttpStatusCode.NotFound, inputs.StatusCode);
+
+        var missingBars = await client.PostAsJsonAsync(
+            "/api/backtests",
+            new { strategyId = BuiltInStrategies.DefaultId, barSourceId = "no-such-bars" });
+        Assert.Equal(HttpStatusCode.NotFound, missingBars.StatusCode);
+        Assert.Contains("Unknown bar source", await missingBars.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
