@@ -47,11 +47,11 @@ Acceptance:
 - Kill flattens that single position once.
 - An audit line names which path submitted the order.
 
-Risk: PL2CS `LiveSession` also keeps a theoretical position (pin `8161af8` applies broker fills there). Flattening the venue without telling the session recreates the warmup bug. Send `fill` to the pine bridge and the PL2CS fill callback on every venue fill.
+Risk: PL2CS `LiveSession` also keeps a theoretical position (pin `f3f35a9` applies broker fills there). Flattening the venue without telling the session recreates the warmup bug. Send `fill` to the pine bridge and the PL2CS fill callback on every venue fill.
 
 ## 5. Re-pin PL2CS after PR #9 merges
 
-The gitlink is `8161af8` on `cursor/broker-fill-position-f7da`. [PL2CS #9](https://github.com/KevinC1203/PL2CS/pull/9) is open.
+The gitlink is `f3f35a9` on `cursor/broker-fill-position-f7da` (not merged to PL2CS `main` yet).
 
 Acceptance:
 

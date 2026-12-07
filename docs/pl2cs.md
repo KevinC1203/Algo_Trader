@@ -8,9 +8,10 @@ PowerLanguage studies compile with [PL2CS](https://github.com/KevinC1203/PL2CS) 
 | --- | --- |
 | Repository | `https://github.com/KevinC1203/PL2CS.git` (private) |
 | Submodule path | `external/PL2CS` |
-| Commit | `8161af8ab4d834a6357541b8341716d842c8aece` on `cursor/broker-fill-position-f7da` |
+| Branch tracked | `cursor/broker-fill-position-f7da` |
+| Commit | `f3f35a94c9762126b2248ca5df83ebd712876dfa` on that branch |
 
-This pin is the open PL2CS pull request, not `main`. After that pull request merges, move this submodule back to the merge commit on `main`.
+This pin is broker-fill work on a feature branch, not PL2CS `main` (rewritten `main` is `43d60cc` and does not include this commit yet). After that work merges to PL2CS `main`, move this submodule to the merge commit on `main`.
 
 `AlgoTrader.Infrastructure` project-references `external/PL2CS/src/PL2CS.Runtime/PL2CS.Runtime.csproj`. That project references `PL2CS.Core`. Both projects are also in `AlgoTrader.slnx`, so a Release build of the solution compiles them as Release. A project reference that is not in the solution is built as Debug. The Roslyn compiler and the 522-function runtime come in with the reference.
 
@@ -52,7 +53,7 @@ git checkout cursor/pl2cs-integration
 git submodule update --init external/PL2CS
 ```
 
-`git submodule update` checks out `d7de46d64832844a3fbe7b60b71918e3f1fd39db`. Confirm with:
+`git submodule update` checks out the gitlink in the parent commit (currently `f3f35a94c9762126b2248ca5df83ebd712876dfa`). Confirm with:
 
 ```bat
 git -C external\PL2CS rev-parse HEAD

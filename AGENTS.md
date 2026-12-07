@@ -100,7 +100,7 @@ Notable fixtures: `TickLiveTests`, `LiveSettingsTests`, `StrategyImportApiTests`
 - `origin/main` includes merged live-trading and README work (see `git log origin/main`).
 - Do not revive the older `cursor/phase*` branches. They are ancestors of `main` (or, for `cursor/functional-test-fixes-7563`, the pre-squash commit of the already-merged PR #11).
 - CI secret: repository Actions secret `PL2CS_READ_TOKEN`, a fine-grained PAT with Contents: Read on `KevinC1203/PL2CS` and `KevinC1203/pine2py`. Without it the backend job fails before compile. This is not a code failure.
-- After [PL2CS #9](https://github.com/KevinC1203/PL2CS/pull/9) merges, re-pin `external/PL2CS` to that repo's `main`. Until then the pin is `8161af8` on `cursor/broker-fill-position-f7da`. `external/pine2py` is `6a55a2a`.
+- PL2CS pin: `f3f35a9` on `cursor/broker-fill-position-f7da` (not on PL2CS `main` yet; rewritten `main` is `43d60cc`). pine2py pin: `244dd10` on `main`. Submodule branch hints live in `.gitmodules`.
 
 ## Operator follow-up
 
