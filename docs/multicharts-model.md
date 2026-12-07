@@ -1,4 +1,6 @@
-# AlgoTrader architecture
+# MultiCharts model notes
+
+The current system map is [ARCHITECTURE.md](ARCHITECTURE.md). This file keeps the MultiCharts export notes and the rules they forced into the domain model.
 
 Phase 0 is a Clean Architecture skeleton. Native C# strategies and, later, the PowerLanguage transpiler both implement `IStrategy`. Nothing in this phase executes PowerLanguage or depends on PowerBridge.
 

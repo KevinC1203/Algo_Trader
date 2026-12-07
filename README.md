@@ -14,7 +14,10 @@ src/AlgoTrader.Server            REST + SignalR on http://127.0.0.1:5188
 src/AlgoTrader.Desktop           WebView2 shell (Windows). Linux build is a stub.
 src/web                          single chart + strategy sidebar
 tests/AlgoTrader.Tests           domain, engine, API
-docs/architecture.md             MultiCharts findings and the rules they imply
+docs/ARCHITECTURE.md            current layers, engines, endpoints
+docs/multicharts-model.md        MultiCharts findings and the rules they imply
+docs/STATUS.md                   what is merged, what is pending
+docs/ROADMAP.md                  next tasks
 ```
 
 The desktop project is in the solution. On Linux it compiles and prints that the window needs Windows, so `dotnet test` does not require a Windows targeting pack.
@@ -51,7 +54,7 @@ On Windows, `dotnet run --project src/AlgoTrader.Desktop` starts the same server
 - `SetStopLoss` / `SetProfitTarget` protect only the bar that called them.
 - Per-stream `MaxBarsBack`, Data2 updates when its bar closes, `intrabarpersist` state, day and night sessions, calendar-day `HighD` / `LowD` / `CloseD`, and `this bar on close` before next-bar market orders.
 
-Details, including how the sample files map onto trade-list columns, are in [docs/architecture.md](docs/architecture.md).
+Details, including how the sample files map onto trade-list columns, are in [docs/multicharts-model.md](docs/multicharts-model.md). The current system map is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Kevin's roadmap uses a different phase numbering than the notes below. Phase 0 is the layered shell (ports, DI, architecture tests, CI, WebView2, a chart of Fubon-shaped 1-minute bars). Phase 1 is the data layer: session-aligned synthesis, a throttled historical download plan, reconnect gap fill, and a DuckDB + Parquet bar store. The PowerLanguage work described under "Phase 1" further down landed ahead of that data layer. Live Fubon login still needs Kevin's credentials. See [AGENTS.md](AGENTS.md).
 
