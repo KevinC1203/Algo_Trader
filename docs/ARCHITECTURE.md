@@ -56,7 +56,7 @@ PowerLanguage import (`PowerLanguageStrategyImporter`) accepts `.txt`, `.el`, `.
 
 Tick evaluation is separate from the backtest engine:
 
-- PowerLanguage: `Pl2csHostedStrategy` arms a PL2CS `LiveSession` (`ArmLive`) and replays warmup with `WarmupBars` before live ticks. Pin `f3f35a9` on `cursor/broker-fill-position-f7da` applies broker fills onto that session's position (not on PL2CS `main` yet). The method names were checked in the AlgoTrader host (`Pl2csHostedStrategy.WarmupBars`, `TickLiveRunner`). The PL2CS source itself is not in this checkout until the submodule is initialized.
+- PowerLanguage: `Pl2csHostedStrategy` arms a PL2CS `LiveSession` (`ArmLive`) and replays warmup with `WarmupBars` before live ticks. Pin `f3f35a9` on PL2CS `main` applies broker fills onto that session's position. The method names were checked in the AlgoTrader host (`Pl2csHostedStrategy.WarmupBars`, `TickLiveRunner`). The PL2CS source itself is not in this checkout until the submodule is initialized.
 - Pine: `PineTickBridge.TryStart` in `TickLiveRunner` launches `python3 tools/pine_live_bridge.py`. The bridge ops are `init`, `warmup`, `bar`, `tick`, `fill`, `stop`. `warmup` calls `LiveSession.warmup` and then `flatten_after_warmup` (clears broker `open`, `pending`, `closed`, `ledger`, and suppresses resting-order announce) so the first signal after warmup is a paper order. `ALGOTRADER_PINE_BRIDGE` overrides the script path. Tests use that to substitute a stub.
 
 ## Shared live-interface v1

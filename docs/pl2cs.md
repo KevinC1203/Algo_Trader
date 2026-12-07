@@ -8,10 +8,10 @@ PowerLanguage studies compile with [PL2CS](https://github.com/KevinC1203/PL2CS) 
 | --- | --- |
 | Repository | `https://github.com/KevinC1203/PL2CS.git` (private) |
 | Submodule path | `external/PL2CS` |
-| Branch tracked | `cursor/broker-fill-position-f7da` |
-| Commit | `f3f35a94c9762126b2248ca5df83ebd712876dfa` on that branch |
+| Branch tracked | `main` |
+| Commit | `f3f35a94c9762126b2248ca5df83ebd712876dfa` |
 
-This pin is broker-fill work on a feature branch, not PL2CS `main` (rewritten `main` is `43d60cc` and does not include this commit yet). After that work merges to PL2CS `main`, move this submodule to the merge commit on `main`.
+This pin matches PL2CS `main` at broker-fill merge (live-session fills applied to open position).
 
 `AlgoTrader.Infrastructure` project-references `external/PL2CS/src/PL2CS.Runtime/PL2CS.Runtime.csproj`. That project references `PL2CS.Core`. Both projects are also in `AlgoTrader.slnx`, so a Release build of the solution compiles them as Release. A project reference that is not in the solution is built as Debug. The Roslyn compiler and the 522-function runtime come in with the reference.
 
