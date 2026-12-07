@@ -1,83 +1,128 @@
 # AlgoTrader
 
-Windows-first quantitative trading platform for futures and options, with a path to stocks. Phase 0 is the SOLID skeleton: domain models, ports, a bar-close backtest engine, an ASP.NET Core local server, a Windows WebView2 shell, and a React chart. It replaces the MultiCharts workflow used by the `OB`, `TX_SX`, and `TX_EKel14` studies without embedding PowerBridge.
+Windows 優先的台指期量化交易平台。領域模型、策略埠與回測引擎在這個 repo；券商走富邦 Neo 2.5.0；圖表是 React + [OpenAlgo Charts](https://marketcalls.github.io/openalgo-charts/) 2.7.5，包在 Windows WebView2 裡。Linux 上 Desktop 專案會編成 stub，伺服器與測試仍可跑。
 
-Market data is shaped for the Fubon Neo API v2.5.0. Charts use [openalgo-charts](https://marketcalls.github.io/openalgo-charts/) 2.7.5. Native C# strategies implement `IStrategy` today. The Phase 1 PowerLanguage transpiler will emit the same interface. Kevin's three studies and their trade lists are the golden fixtures for that work; they are not executed in this phase.
+預設是紙上模擬。實單與真實 SDK 呼叫預設關閉。
 
-## Layout
+## 現在能做什麼
+
+- 側欄列出內建策略（Demo Hold、OB、TX_SX、TX_EKel14）與匯入的 Pine / PowerLanguage。底部「+」卡片開置中對話框匯入。
+- 圖表旁三個分頁：**策略描述**、**回測報表**、**即時交易設定**。
+- 匯入後先用內建 TX 日盤一分 K（2024-10-29 08:46–13:45，台北時間）回測；在策略描述選 bar source 後，下次回測改用該資料。
+- 即時交易設定可對樣本日或 CSV 做逐筆重播。PowerLanguage 走 PL2CS `LiveSession`，Pine 走 `tools/pine_live_bridge.py`。
+- 登入畫面可選 **Continue offline**：圖表與紙上重播不需要富邦帳號。
+
+| | 回測 | 紙上交易 | 富邦測試環境委託 |
+| --- | --- | --- | --- |
+| 原生 C# `IStrategy` | 收盤 bar 引擎 | 紙上倉位 | 閘門全開才送到 `FutOpt.PlaceOrder` |
+| PowerLanguage（PL2CS） | PL2CS 引擎 → `BacktestReport` | 逐筆或收盤 `LiveSession` | 同上。預設關閉 |
+| Pine（pine2py） | `pine2py backtest`（有 CLI 時） | JSON-lines bridge，每個 tick 評估 | 同上。bridge 本身不下單 |
+
+## 安全閘門
+
+紙上與重播是預設路徑。這個行程不要對實盤下單。
+
+實單與 SDK 必須同時成立：
+
+1. `LiveTrading:Enabled` 為 `true`（預設 `false`）
+2. `LiveTrading:Environment` 為 `Test`（其他值一律拒絕，含正式環境）
+3. `FubonNeo:TestWebSocketUrl` 為 `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`（預設空字串，不建立 `FubonSDK`）
+4. UI 勾選 **我確認這是富邦測試環境委託**（請求帶 `confirmLive`）
+
+正式環境的 `new FubonSDK()` 不會被使用。停損單在進 SDK 前被拒。改單不送。憑證、密碼、Telegram token 不要 commit；本機用 `FubonNeo__PersonalId`、`FubonNeo__Password`、`FubonNeo__CertificatePath`。
+
+安裝 SDK 與測試登入步驟見 [docs/fubon-sdk-setup.md](docs/fubon-sdk-setup.md)。逐筆執行細節見 [docs/live-trading.md](docs/live-trading.md)。
+
+## 目錄
 
 ```
-src/AlgoTrader.Domain            instruments, bars, orders, trades, sessions
-src/AlgoTrader.Application       ports, bar-close engine, aggregation, optimizer
-src/AlgoTrader.Infrastructure    Fubon sample adapter, in-memory storage
-src/AlgoTrader.Server            REST + SignalR on http://127.0.0.1:5188
-src/AlgoTrader.Desktop           WebView2 shell (Windows). Linux build is a stub.
-src/web                          single chart + strategy sidebar
-tests/AlgoTrader.Tests           domain, engine, API
-docs/ARCHITECTURE.md            current layers, engines, endpoints
-docs/multicharts-model.md        MultiCharts findings and the rules they imply
-docs/STATUS.md                   what is merged, what is pending
-docs/ROADMAP.md                  next tasks
+src/AlgoTrader.Domain            商品、K 線、委託、成交、時段。不參考方案內其他專案
+src/AlgoTrader.Application       埠、收盤回測、研究、風控。只參考 Domain
+src/AlgoTrader.Infrastructure    富邦反射、PL2CS / pine2py、樣本、SQLite / DuckDB
+src/AlgoTrader.Server            REST + SignalR，http://127.0.0.1:5188
+src/AlgoTrader.Desktop           WebView2（Windows）。Linux 為 stub
+src/web                          React + Vite。開發伺服器 :5173，代理 /api 與 /hubs
+tests/AlgoTrader.Tests           xUnit
+external/PL2CS                   私有 submodule：PowerLanguage 編譯與 LiveSession
+external/pine2py                 私有 submodule：Pine 編譯與 live runtime
+tools/pine_live_bridge.py        Pine JSON-lines 宿主。不連券商
 ```
 
-The desktop project is in the solution. On Linux it compiles and prints that the window needs Windows, so `dotnet test` does not require a Windows targeting pack.
+富邦 SDK 型別只能出現在 `src/AlgoTrader.Infrastructure/FubonNeo`。`ArchitectureRulesTests` 會擋其他專案引用。
 
-## Prerequisites
+## 環境
 
-- .NET SDK 10 (this repo was built with SDK 10.0.404). `global.json` rolls forward inside the 10.0 feature band. To move to a newer major, change `TargetFramework` in `Directory.Build.props` and the `sdk.version` pin together.
-- Node.js 22 for `src/web`.
+- .NET SDK 10（`global.json` pin `10.0.100`，同一 feature band 可 roll-forward）
+- Node.js 22（`src/web`）
+- Python 3，以及 `pine2py` 在 `PATH` 上（`python -m pip install -e external/pine2py`），否則 Pine 測試與 live bridge 會失敗
+- 私有 submodule 需要能讀 `KevinC1203/PL2CS` 與 `KevinC1203/pine2py` 的 token
 
-## Build and test
+## 建置與測試
 
 ```bash
+git submodule update --init -- external/PL2CS external/pine2py
 dotnet test AlgoTrader.slnx
 cd src/web && npm ci && npm run build
 ```
 
-`npm run build` type-checks with `tsc` and then bundles.
+CI 的 backend job 在 Actions secret `PL2CS_READ_TOKEN` 未設定時會停在抓 submodule，到不了測試。frontend job 不需要 submodule。
 
-## Run
+## 執行
+
+紙上即可，不要指向有資金的帳戶：
 
 ```bash
-dotnet run --project src/AlgoTrader.Server
-cd src/web && npm run dev
+dotnet run --project src/AlgoTrader.Server --urls http://127.0.0.1:5188
+cd src/web && npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-The Vite dev server proxies `/api` and `/hubs` to `http://127.0.0.1:5188`. The sidebar lists Demo Hold (a native backtest on the 2024-10-29 TX session) plus OB, TX_SX, and TX_EKel14. Selecting one loads that series and its entry/exit markers. Below 800px the layout stacks, sends `X-AlgoTrader-Access: read-only`, and hides backtest runs. A forced read-only server is `Monitoring:ForceReadOnly` in `appsettings.json`.
+登入畫面選 **Continue offline** 後即可看圖與重播。寬度低於 800px 時版面改直向，並送 `X-AlgoTrader-Access: read-only`（隱藏回測）。伺服器強制唯讀：`Monitoring:ForceReadOnly`。
 
-On Windows, `dotnet run --project src/AlgoTrader.Desktop` starts the same server inside a WebView2 window. Build `src/web` first if the window should show the bundled UI; otherwise open the Vite URL.
+Windows 上 `dotnet run --project src/AlgoTrader.Desktop` 會把同一個伺服器開在 WebView2。要顯示打包後的 UI 請先 `npm run build`。
 
-## MultiCharts rules already in the model
+## 圖表與策略
 
-- `double` for prices and indicators. Stop and limit triggers are rounded to the instrument tick (TX is 1 point, point value 200 TWD).
-- `MaxEntriesPerDirection` defaults to 1.
-- `SetStopLoss` / `SetProfitTarget` protect only the bar that called them.
-- Per-stream `MaxBarsBack`, Data2 updates when its bar closes, `intrabarpersist` state, day and night sessions, calendar-day `HighD` / `LowD` / `CloseD`, and `this bar on close` before next-bar market orders.
+側欄選策略會載入該序列與進出場標記。匯入支援 `.txt` / `.el` / `.pine`（或貼上原始碼）。檔名撞到內建 id（例如 `OB.txt` → `ob`）會存成 `ob-import`，`GET /api/strategies/ob` 仍是黃金樣本。只能刪 `Imported` 卡片，內建回 400。
 
-Details, including how the sample files map onto trade-list columns, are in [docs/multicharts-model.md](docs/multicharts-model.md). The current system map is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+回測資料：
 
-Kevin's roadmap uses a different phase numbering than the notes below. Phase 0 is the layered shell (ports, DI, architecture tests, CI, WebView2, a chart of Fubon-shaped 1-minute bars). Phase 1 is the data layer: session-aligned synthesis, a throttled historical download plan, reconnect gap fill, and a DuckDB + Parquet bar store. The PowerLanguage work described under "Phase 1" further down landed ahead of that data layer. Live Fubon login still needs Kevin's credentials. See [AGENTS.md](AGENTS.md).
+- `GET` / `POST /api/barsources`（multipart 檔 + `interval` 分鐘）
+- `POST /api/barsources/path`（檔或資料夾）
+- `PUT /api/strategies/{id}/barsource`
 
-## What runs today
+`ALGOTRADER_MC_SAMPLES` 或 `BarSources:Directory` 指向 MultiCharts 匯出目錄時，伺服器會列出 `mc-ob`、`mc-tx-sx`、`mc-tx-ekel14`。Demo Hold 自己的圖仍用內建一日五分 K。
 
-| | Backtest report | Paper trading | Live broker orders |
-| --- | --- | --- | --- |
-| Native C# `IStrategy` | Bar-close engine and the event venue | Desired orders go to the paper coordinator | Waits on a Fubon venue |
-| PowerLanguage (PL2CS `d7de46d`) | PL2CS engine, mapped to `BacktestReport` | Tick or bar-close `LiveSession` intents go to the paper venue. The 即時交易設定 tab replays the sample day or a CSV | `FubonVenue` only after `LiveTrading:Enabled`, environment `Test`, and a UI confirmation. Default is off |
-| Pine (`pine2py` `6a55a2a`, IR v1) | `pine2py backtest` when the CLI is installed, mapped to `BacktestReport` | IR orders, or a JSON-line `tools/pine_live_bridge.py` session per tick | Same gate as PowerLanguage. The bridge does not call Fubon |
+報表同時給 `closedTradeNet`、`openPositionProfit`、`netIncludingOpen`。空成交顯示 **無交易**。Pine 匯入卡片標 Pine。
 
-`PowerLanguage:Engine=Legacy` keeps the Batch-1 interpreter. Details are in [docs/pl2cs.md](docs/pl2cs.md) and [docs/pine2py.md](docs/pine2py.md).
+即時交易設定存在 `GET` / `PUT /api/live/settings/{id}`。執行中改設定回 409。`POST /api/live/tick/start` 在 runner 沒跑起來時回 400 與 `detail`，畫面要顯示該訊息，不要顯示「模擬已啟動。」
 
-## Phase 1
+## 資料慣例
 
-- SQLite bars and ticks, plus a MultiCharts CSV importer. `AggregateMinutes` builds 14-minute and 56-minute bars locally.
-- The PowerLanguage compiler (`AlgoTrader.Infrastructure.PowerLanguage`) evaluates Batch 1 studies as `IStrategy`. `CloseD2` is registered and currently aliases `CloseD`.
-- With the full exports available (`ALGOTRADER_MC_SAMPLES` or `/tmp/mc-samples`), entry matching within one bar and one tick is TX_SX 22/22, OB 34/35, TX_EKel14 39/61. CI without those files still compiles the three studies.
-- Pine Script imports go through `pine2py ir` (format `pine2py-ir` version 1). The CLI path is `Pine2Py:Command`. A missing CLI returns a diagnostic instead of parsing Pine here.
-- The chart page lists trades and win rate / drawdown when the report has them, and can import `.txt`, `.el`, and `.pine`.
-- An import whose file name matches a built-in id (`OB.txt` → `ob`) is stored as `ob-import` (then `ob-import-2`, …). `GET /api/strategies/ob` stays the golden profile. `POST /api/backtests` with an unknown id returns 404.
-- Bar data for an imported backtest: `GET /api/barsources`, `POST /api/barsources` (multipart file plus `interval` minutes), `POST /api/barsources/path` (a file or a folder), and `PUT /api/strategies/{id}/barsource`. Set `ALGOTRADER_MC_SAMPLES` or `BarSources:Directory` to the MultiCharts export folder and the server lists `mc-ob`, `mc-tx-sx`, and `mc-tx-ekel14` (14 min plus 56 min). A new import is first backtested on the embedded one-minute TX day session, aggregated to the timeframe chosen in the import dialog. Selecting a bar source replaces that series on the next backtest. Demo Hold's own chart still uses the embedded one-day 5-minute sample.
-- TX_EKel14 full-report net −1,788,200 includes open trade 61 (−3,852,800). Closed-trade net is +2,064,600, which is what MC and PL2CS compare. Strategy and backtest payloads expose `closedTradeNet`, `openPositionProfit`, and `netIncludingOpen` next to `netProfit`.
-- `/api/health` reports `phase` and `version` from the assembly version. The major component is the current phase (5).
+- 一分 K 收盤標記。08:45–08:46 這根時間戳是 08:46。
+- 圖表時間 K 經 `BarAggregator.AggregateSessionMinutes` 與 `TradingSession.TaiwanIndexFutures`（日盤 08:45–13:45、夜盤 15:00–05:00，UTC+8）。
+- 價格是 `double`。停損與限價對齊 tick。TX tick = 1，每點 200 TWD。
+- 研究成本預設：台指期單邊 40 TWD + 交易稅 `2e-5`；股票期貨單邊 25 TWD。紙上逐筆場館在 slippage 為 0 時用 `CostSchedule.None`。
+- `BacktestEngine` 是原本的收盤路徑，不要指向富邦 SDK。`PowerLanguage:Engine=Pl2cs` 是預設。
 
-IOG fills, DLL calls, live Fubon order routing, and Telegram delivery are still behind the existing ports.
+MultiCharts 語意（`MaxBarsBack`、`this bar on close`、當日 `HighD` / `LowD`）寫在 [docs/multicharts-model.md](docs/multicharts-model.md)。
+
+## 文件
+
+| 文件 | 內容 |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | 給接續開發的 agent：層級、閘門、易踩的慣例 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 層級、引擎、tick pipeline |
+| [docs/live-trading.md](docs/live-trading.md) | 逐筆執行、設定鍵、Kill switch |
+| [docs/fubon-sdk-setup.md](docs/fubon-sdk-setup.md) | 安裝 nupkg、測試登入、環境變數 |
+| [docs/pl2cs.md](docs/pl2cs.md) | PowerLanguage / PL2CS |
+| [docs/pine2py.md](docs/pine2py.md) | Pine 編譯與 IR（tick runner 已接 `pine_live_bridge.py`） |
+| [docs/STATUS.md](docs/STATUS.md) | 已合併與待辦 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 下一件要做的事 |
+
+## 還沒接上的部分
+
+- 真實測試帳登入、成交回報、取消，必須在有 Fubon Neo 2.5.0 nupkg 的機器上驗證。
+- 逐筆 runner 的 `IMarketDataFeed` 仍是樣本重播，尚未改接富邦成交 websocket。
+- Tick runner 與舊的 Phase 3 coordinator 各記一份倉位。
+- `external/PL2CS` pin 在 `8161af8`（[PL2CS #9](https://github.com/KevinC1203/PL2CS/pull/9)）。該 PR 合併後要改 pin 到 `main`。
+- CI 需要 repository secret `PL2CS_READ_TOKEN`。
