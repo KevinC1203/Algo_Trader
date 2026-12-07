@@ -1,4 +1,3 @@
-using System.Reflection;
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Domain.Market;
 
@@ -10,7 +9,6 @@ namespace AlgoTrader.Infrastructure.FubonNeo;
 /// </summary>
 public sealed class FubonReflectionTickFeed : IMarketDataFeed
 {
-    private static readonly string[] SubscribeNames = ["SubscribeTrades", "SubscribeTrade", "AddTradeHandler", "Subscribe"];
     private readonly IFubonSdkClient _sdk;
     private readonly Lock _gate = new();
     private MarketFeedStatus _status = new(false, "", MarketFeedHealth.Disconnected, 0, null, "SDK not asked");
@@ -20,6 +18,7 @@ public sealed class FubonReflectionTickFeed : IMarketDataFeed
     public FubonReflectionTickFeed(IFubonSdkClient sdk)
     {
         _sdk = sdk;
+        _sdk.TradeReceived += tick => TickReceived?.Invoke(tick);
     }
 
     public MarketFeedStatus Status
@@ -48,10 +47,10 @@ public sealed class FubonReflectionTickFeed : IMarketDataFeed
             return Task.FromResult(Status);
         }
 
-        var detail = TrySubscribe(request.Symbol);
+        var outcome = _sdk.SubscribeFutureTrades(request.Symbol, afterHours: false);
         lock (_gate)
         {
-            _status = new MarketFeedStatus(detail.StartsWith("subscribed", StringComparison.Ordinal), request.Symbol, MarketFeedHealth.Live, 0, null, detail);
+            _status = new MarketFeedStatus(outcome.Accepted, request.Symbol, outcome.Accepted ? MarketFeedHealth.Live : MarketFeedHealth.Disconnected, 0, null, outcome.Detail);
         }
 
         return Task.FromResult(Status);
@@ -101,28 +100,5 @@ public sealed class FubonReflectionTickFeed : IMarketDataFeed
 
         TickReceived?.Invoke(tick);
         return tick;
-    }
-
-    private static string TrySubscribe(string symbol)
-    {
-        var sdkType = FubonSdkLoader.ResolveSdkType(null);
-        if (sdkType is null)
-        {
-            return "Fubon SDK type was not found.";
-        }
-
-        foreach (var name in SubscribeNames)
-        {
-            var method = sdkType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                .FirstOrDefault(candidate => candidate.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (method is null)
-            {
-                continue;
-            }
-
-            return $"subscribed via {method.Name}({symbol}) when a logged-in instance exists. This process does not invent a socket.";
-        }
-
-        return "SDK is linked but none of SubscribeTrades, SubscribeTrade, AddTradeHandler, Subscribe was found. Kevin still has to confirm the 2.5.0 realtime trade callback.";
     }
 }

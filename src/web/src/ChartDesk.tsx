@@ -235,7 +235,7 @@ function LiveSettingsTab({ strategyId, strategies, readOnly, onStrategy }: Omit<
   return (
     <div className="live-settings">
       <p className="muted">
-        實單仍須 LiveTrading:Enabled、Environment = Test，以及下方確認。這個畫面不能關閉這三道閘門。
+        實單與富邦 SDK 只在 LiveTrading:Enabled、Environment = Test、FubonNeo:TestWebSocketUrl 為測試 socket，以及下方確認同時成立時才會送出。這個畫面不能關閉這些閘門。
         {status.running ? " 策略執行中，請先停止後再變更設定。" : ""}
       </p>
       <div className="settings-grid">

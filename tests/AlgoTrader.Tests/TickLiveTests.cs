@@ -646,5 +646,15 @@ public class TickLiveTests
         public void Logout()
         {
         }
+
+        public FubonTradeOutcome PlaceFuturesOrder(BrokerOrderRequest request, string account) => new(false, false, null, "test");
+
+        public FubonTradeOutcome CancelFuturesOrder(string brokerOrderId, string account) => new(false, false, brokerOrderId, "test");
+
+        public FubonMarketSubscribeOutcome SubscribeFutureTrades(string symbol, bool afterHours) => new(false, "test");
+
+        public event Action<Tick>? TradeReceived { add { } remove { } }
+
+        public event Action<FubonBrokerNotice>? BrokerNoticeReceived { add { } remove { } }
     }
 }
