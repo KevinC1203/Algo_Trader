@@ -2,7 +2,13 @@ using AlgoTrader.Application.Abstractions;
 
 namespace AlgoTrader.Application.PowerLanguage;
 
-public sealed record StrategyImportRequest(string FileName, string Content);
+public sealed record StrategyImportRequest(
+    string FileName,
+    string Content,
+    string? Name = null,
+    string? Symbol = null,
+    string? Timeframe = null,
+    string? Language = null);
 
 public sealed record StrategyImportResult(
     bool Success,

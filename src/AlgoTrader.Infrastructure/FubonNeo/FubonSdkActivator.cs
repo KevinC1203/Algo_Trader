@@ -1,50 +1,55 @@
 using System.Reflection;
 using System.Text;
 using AlgoTrader.Application.Abstractions;
+using AlgoTrader.Application.Execution;
 
 namespace AlgoTrader.Infrastructure.FubonNeo;
 
 /// <summary>
 /// Creates <c>FubonSDK</c> instances without a compile-time reference.
 /// FubonNeo 2.5.0 test ctors: <c>FubonSDK(string url)</c> or <c>FubonSDK(ulong pongInterval, long missedCount, string url)</c>.
+/// Production <c>new FubonSDK()</c> is never used.
 /// </summary>
 internal static class FubonSdkActivator
 {
     public static (object? Instance, string? Error) Create(Type sdkType, FubonEnvironment environment, FubonNeoOptions options)
     {
-        if (environment == FubonEnvironment.Test)
+        if (environment != FubonEnvironment.Test)
         {
-            var url = string.IsNullOrWhiteSpace(options.TestWebSocketUrl)
-                ? FubonSdkGateway.TestSocket
-                : options.TestWebSocketUrl!;
-            var attempted = new List<string>();
-
-            if (TryActivate(sdkType, [url], out var urlOnly))
-            {
-                return (urlOnly, null);
-            }
-
-            attempted.Add($"(\"{url}\")");
-
-            foreach (var (first, second) in TestArgumentPairs(options))
-            {
-                if (TryActivate(sdkType, [first, second, url], out var triple))
-                {
-                    return (triple, null);
-                }
-
-                attempted.Add($"({first}, {second}, \"{url}\")");
-            }
-
-            var available = DescribeConstructors(sdkType);
-            return (null,
-                "Could not construct FubonSDK for the test environment. "
-                + $"Tried: {string.Join(", ", attempted)}. "
-                + available
-                + " Configure FubonNeo:TestWebSocketUrl or TestConstructorArg1/2 (ping interval and missed pong count; see ping/pong guide).");
+            return (null, "FubonSDK is only constructed for the test environment.");
         }
 
-        return CreateParameterless(sdkType);
+        var url = options.TestWebSocketUrl;
+        if (string.IsNullOrWhiteSpace(url) || !FubonSdkCallGate.IsOfficialTestSocket(url))
+        {
+            return (null, "FubonSDK is only constructed when FubonNeo:TestWebSocketUrl is wss://neoapitest.fbs.com.tw/TASP/XCPXWS.");
+        }
+
+        var attempted = new List<string>();
+
+        if (TryActivate(sdkType, [url], out var urlOnly))
+        {
+            return (urlOnly, null);
+        }
+
+        attempted.Add($"(\"{url}\")");
+
+        foreach (var (first, second) in TestArgumentPairs(options))
+        {
+            if (TryActivate(sdkType, [first, second, url], out var triple))
+            {
+                return (triple, null);
+            }
+
+            attempted.Add($"({first}, {second}, \"{url}\")");
+        }
+
+        var available = DescribeConstructors(sdkType);
+        return (null,
+            "Could not construct FubonSDK for the test environment. "
+            + $"Tried: {string.Join(", ", attempted)}. "
+            + available
+            + " Configure FubonNeo:TestWebSocketUrl or TestConstructorArg1/2 (ping interval and missed pong count; see ping/pong guide).");
     }
 
     private static IEnumerable<(int First, int Second)> TestArgumentPairs(FubonNeoOptions options)
@@ -61,24 +66,6 @@ internal static class FubonSdkActivator
             {
                 yield return pair;
             }
-        }
-    }
-
-    private static (object? Instance, string? Error) CreateParameterless(Type sdkType)
-    {
-        var ctor = sdkType.GetConstructor(Type.EmptyTypes);
-        if (ctor is null)
-        {
-            return (null, "FubonSDK has no parameterless constructor. " + DescribeConstructors(sdkType));
-        }
-
-        try
-        {
-            return (ctor.Invoke(null), null);
-        }
-        catch (Exception ex)
-        {
-            return (null, Unwrap(ex).Message);
         }
     }
 
@@ -191,7 +178,4 @@ internal static class FubonSdkActivator
         builder.Append('.');
         return builder.ToString();
     }
-
-    private static Exception Unwrap(Exception ex) =>
-        ex is TargetInvocationException tie && tie.InnerException is not null ? tie.InnerException : ex;
 }

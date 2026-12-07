@@ -252,9 +252,9 @@ export function ResearchPanel({ strategyId, readOnly, onApplied, onProgress }: R
         <div>
           <h2>Backtest</h2>
           <p className="hint">
-            Imported studies start on the embedded one-day 5-minute sample, which often fills no trades. Choose an MC
-            export (ALGOTRADER_MC_SAMPLES) or load a bar file. Closed-trade net is separate from net including an open
-            position.
+            Imported studies start on the embedded TX day session at the timeframe from the import dialog (one minute
+            unless another was chosen). Choose an MC export (ALGOTRADER_MC_SAMPLES) or load a bar file to replace that
+            series. Closed-trade net is separate from net including an open position.
           </p>
           <label className="stack">
             Bar source
@@ -264,7 +264,7 @@ export function ResearchPanel({ strategyId, readOnly, onApplied, onProgress }: R
               disabled={readOnly}
               onChange={(event) => setSourceId(event.target.value)}
             >
-              <option value="">Sample session (1 day, 5 min)</option>
+              <option value="">Default sample session</option>
               {sources.map((source) => (
                 <option key={source.id} value={source.id}>
                   {source.label} · {source.bars} bars

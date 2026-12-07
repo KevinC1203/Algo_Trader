@@ -26,4 +26,10 @@ public interface IStrategyCatalog
     BacktestReport RerunNative(string id);
 
     Task<StrategyImportResult> ImportAsync(StrategyImportRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Original Pine text saved at import. Empty when the id is not a Pine study.</summary>
+    bool TryGetPineSource(string strategyId, out string source);
+
+    /// <summary>Removes an imported study. Built-in catalog entries stay.</summary>
+    bool TryDeleteImported(string strategyId);
 }

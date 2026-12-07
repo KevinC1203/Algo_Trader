@@ -2,6 +2,7 @@ using System.Reflection;
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Domain.Backtest;
 using AlgoTrader.Domain.Market;
+using AlgoTrader.Domain.Trading;
 using PlBar = PL2CS.Runtime.Bar;
 using PlEngine = PL2CS.Runtime.BacktestEngine;
 using PlInstrument = PL2CS.Runtime.Instrument;
@@ -34,6 +35,9 @@ public sealed class Pl2csHostedStrategy : StrategyBase
     private PL2CS.Runtime.LiveSession? _session;
     private DateTimeOffset? _lastPrimary;
     private DateTimeOffset? _lastSecondary;
+    private bool _tickMode;
+    private Instrument? _liveInstrument;
+    private TimeSpan _liveOffset = TimeSpan.FromHours(8);
 
     public Pl2csHostedStrategy(
         string name,
@@ -87,7 +91,48 @@ public sealed class Pl2csHostedStrategy : StrategyBase
         Submit(context, session.OnBar("Data1", ToLiveBar(primary)));
     }
 
-    /// <summary>Records a paper fill on the live session. It does not move PL2CS's theoretical position and it does not call Fubon.</summary>
+    /// <summary>Arms the PL2CS session for bar-close or intrabar ticks. Call this before the first print.</summary>
+    public void ArmLive(Instrument instrument, TimeSpan offset, bool ticks)
+    {
+        _tickMode = ticks;
+        _liveInstrument = instrument;
+        _liveOffset = offset;
+        _session = null;
+    }
+
+    /// <summary>Arms the PL2CS session for intrabar ticks. Call this before the first tick.</summary>
+    public void ArmTicks(Instrument instrument, TimeSpan offset) => ArmLive(instrument, offset, ticks: true);
+
+    /// <summary>One closed bar. Returns the intents for that bar. Does not call a broker.</summary>
+    public IReadOnlyList<DesiredOrder> PushBar(Bar bar)
+    {
+        var session = EnsureLive();
+        return ToDesired(session.OnBar("Data1", ToLiveBar(bar)));
+    }
+
+    public void WarmupBars(IReadOnlyList<Bar> bars)
+    {
+        var session = EnsureLive();
+        session.Warmup(new Dictionary<string, IReadOnlyList<PL2CS.Runtime.LiveBar>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Data1"] = bars.Select(ToLiveBar).ToArray(),
+        });
+    }
+
+    /// <summary>One trade print. Returns the order intents the session wants the venue to work. Does not call a broker.</summary>
+    public IReadOnlyList<DesiredOrder> PushTick(Tick tick)
+    {
+        var session = EnsureLive();
+        var intents = session.OnTick("Data1", new PL2CS.Runtime.LiveTick
+        {
+            Time = tick.Timestamp.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", System.Globalization.CultureInfo.InvariantCulture),
+            Price = PL2CS.Runtime.LiveJson.Dec(tick.Price),
+            Volume = PL2CS.Runtime.LiveJson.Dec(tick.Size),
+        });
+        return ToDesired(intents);
+    }
+
+    /// <summary>Reports a paper fill on the live session. A still-working intent updates the theoretical book. It does not call Fubon.</summary>
     public void RecordPaperFill(DateTimeOffset time, double price, int quantity, string intentId = "")
     {
         _session?.OnFill(new PL2CS.Runtime.FillReport
@@ -135,15 +180,26 @@ public sealed class Pl2csHostedStrategy : StrategyBase
         return Pl2csReportMapper.Map(Name, data, config, result);
     }
 
-    private PL2CS.Runtime.LiveSession EnsureSession(IStrategyContext context)
+    private PL2CS.Runtime.LiveSession EnsureLive()
+    {
+        if (_liveInstrument is null)
+        {
+            throw new InvalidOperationException("Call ArmTicks before pushing ticks.");
+        }
+
+        return EnsureSession(null);
+    }
+
+    private PL2CS.Runtime.LiveSession EnsureSession(IStrategyContext? context)
     {
         if (_session is not null)
         {
             return _session;
         }
 
-        var tick = context.Instrument.TickSize;
-        var offset = context.Time.Offset;
+        var instrument = _liveInstrument ?? context!.Instrument;
+        var tick = instrument.TickSize;
+        var offset = _liveInstrument is null ? context!.Time.Offset : _liveOffset;
         var offsetText = (offset < TimeSpan.Zero ? "-" : "+") + offset.Duration().ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture);
         var session = new PL2CS.Runtime.LiveSession(ctx =>
         {
@@ -151,33 +207,85 @@ public sealed class Pl2csHostedStrategy : StrategyBase
             ApplyInputs(ctx);
             return strategy;
         });
-        var series = new List<PL2CS.Runtime.SeriesSpec> { new("Data1", "1", context.Instrument.Symbol) };
-        if (context.DataStreamCount >= 2)
+        var symbol = instrument.Symbol;
+        var series = new List<PL2CS.Runtime.SeriesSpec> { new("Data1", "1", symbol) };
+        if (_liveInstrument is null && context!.DataStreamCount >= 2)
         {
-            series.Add(new PL2CS.Runtime.SeriesSpec("Data2", "1", context.Instrument.Symbol));
+            series.Add(new PL2CS.Runtime.SeriesSpec("Data2", "1", symbol));
         }
 
         session.Initialize(new PL2CS.Runtime.LiveConfig
         {
             StrategyId = Name,
-            Symbols = [context.Instrument.Symbol],
+            Symbols = [instrument.Symbol],
             Series = series,
-            Mode = "BarClose",
-            PointValue = PL2CS.Runtime.LiveJson.Dec(context.Instrument.PointValue),
+            Mode = _tickMode ? "Tick" : "BarClose",
+            PointValue = PL2CS.Runtime.LiveJson.Dec(instrument.PointValue),
             SessionTemplateId = "calendar-day",
             StopMode = "Local",
             TimeOffset = offsetText,
             Timezone = offset == TimeSpan.FromHours(8) ? "Asia/Taipei" : null,
-            TickSize = PL2CS.Runtime.LiveJson.Dec(tick),
+            TickSize = PL2CS.Runtime.LiveJson.Dec(instrument.TickSize),
             PriceScale = PL2CS.Runtime.LiveJson.Dec(tick == 1d ? 1d : 100d),
             MinMove = PL2CS.Runtime.LiveJson.Dec(tick == 1d ? 1d : tick * 100d),
             MinBarsBack = MultiChartsDefaultMinBarsBack,
             SpecifiedMaxBarsBack = SpecifiedMaxBarsBack,
-            MaxEntriesPerDirection = Math.Max(1, context.MaxEntriesPerDirection),
-            RecalculateOnData2Close = context.DataStreamCount >= 2,
+            MaxEntriesPerDirection = Math.Max(1, context?.MaxEntriesPerDirection ?? 1),
+            RecalculateOnData2Close = context is not null && context.DataStreamCount >= 2,
         });
         _session = session;
         return session;
+    }
+
+    private static IReadOnlyList<DesiredOrder> ToDesired(IReadOnlyList<PL2CS.Runtime.LiveIntent> intents)
+    {
+        var orders = new List<DesiredOrder>();
+        foreach (var intent in intents)
+        {
+            if (intent is not PL2CS.Runtime.OrderIntent order)
+            {
+                continue;
+            }
+
+            if (!PL2CS.Runtime.LiveJson.TryQty(order.Qty, out var qtyDecimal, out _))
+            {
+                continue;
+            }
+
+            var quantity = Math.Max(1, (int)decimal.Truncate(qtyDecimal));
+            var type = order.OrderType switch
+            {
+                "Stop" => OrderType.Stop,
+                "Limit" => OrderType.Limit,
+                _ => OrderType.Market,
+            };
+            var price = type switch
+            {
+                OrderType.Stop => PL2CS.Runtime.LiveJson.Num(order.StopPrice),
+                OrderType.Limit => PL2CS.Runtime.LiveJson.Num(order.Price),
+                _ => (double?)null,
+            };
+            var timing = order.Timing.Equals("ThisBarClose", StringComparison.OrdinalIgnoreCase)
+                ? OrderTiming.ThisBarOnClose
+                : OrderTiming.NextBar;
+            var action = order.Action switch
+            {
+                "Sell" => OrderAction.Sell,
+                "SellShort" => OrderAction.SellShort,
+                "BuyToCover" => OrderAction.BuyToCover,
+                _ => OrderAction.Buy,
+            };
+            orders.Add(new DesiredOrder(
+                string.IsNullOrWhiteSpace(order.OrderName) ? order.Action : order.OrderName,
+                action,
+                type,
+                timing,
+                quantity,
+                price,
+                order.IntentId));
+        }
+
+        return orders;
     }
 
     private static void Submit(IStrategyContext context, IReadOnlyList<PL2CS.Runtime.LiveIntent> intents)

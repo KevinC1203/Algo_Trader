@@ -23,6 +23,12 @@ export class ApiError extends Error {
   }
 }
 
+export class ImportFailure extends Error {
+  constructor(message: string, readonly lines: string[]) {
+    super(message);
+  }
+}
+
 function accessHeaders(readOnly: boolean): HeadersInit {
   return readOnly ? { "X-AlgoTrader-Access": "read-only" } : {};
 }
@@ -103,6 +109,36 @@ export function fetchMarketBars(symbol: string, transform: string, interval: num
     interval: String(interval),
   });
   return read(`/api/market/bars?${query.toString()}`, readOnly);
+}
+
+export async function importStrategyText(body: {
+  name: string;
+  symbol: string;
+  timeframe: string;
+  language: string;
+  fileName: string;
+  source: string;
+}): Promise<{ id: string; name: string }> {
+  const response = await fetch("/api/strategies/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = (await response.json().catch(() => null)) as { id?: string; name?: string; error?: string; diagnostics?: string[] } | null;
+  if (!response.ok || !payload?.id) {
+    const lines = payload?.diagnostics?.filter((line) => line.length > 0) ?? [];
+    const message = payload?.error ?? response.statusText;
+    throw new ImportFailure(message, lines.length > 0 ? lines : [message]);
+  }
+  return { id: payload.id, name: payload.name ?? payload.id };
+}
+
+export async function deleteStrategy(id: string): Promise<void> {
+  const response = await fetch(`/api/strategies/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(payload?.error ?? response.statusText, response.status);
+  }
 }
 
 export async function importStrategy(file: File, readOnly: boolean): Promise<{ id: string; name: string }> {
@@ -295,6 +331,107 @@ export async function startRunner(strategyId: string, symbol: string, intrabarOr
     throw new ApiError(response.statusText, response.status);
   }
   return (await response.json()) as RunnerStatus;
+}
+
+export type TickLiveStatus = {
+  running: boolean;
+  mode: string;
+  trigger: string;
+  symbol: string;
+  strategyId: string;
+  ticksSeen: number;
+  outOfHoursTicks: number;
+  ordersSent: number;
+  ordersRejected: number;
+  killed: boolean;
+  feedHealth: string;
+  detail: string;
+  reconciliation: string;
+  realizedPnl: number;
+  theoretical: { side: string; quantity: number; averagePrice: number };
+  broker: { side: string; quantity: number; averagePrice: number };
+  working: { id: number; signal: string; action: string; type: string; quantity: number; price: number | null }[];
+  fills: { signal: string; action: string; price: number; quantity: number; time: string }[];
+};
+
+export type LiveSettings = {
+  strategyId: string;
+  symbol: string;
+  trigger: "tick" | "bar";
+  mode: "paper" | "replay" | "live";
+  account: string;
+  orderQuantity: number;
+  orderType: "market" | "limit";
+  timeInForce: "ROD" | "IOC" | "FOK";
+  slippageTicks: number;
+  session: "day" | "night" | "both";
+  warmupBars: number;
+  maxPosition: number;
+  maxOrderQuantity: number;
+  maxOrdersPerMinute: number;
+  maxDailyLoss: number;
+  duplicateWindowSeconds: number;
+  enforceTradingHours: boolean;
+  flattenOnKill: boolean;
+  replay: "sample" | "csv" | "none";
+  paceMs: number;
+  csv: string | null;
+};
+
+export type AuditRow = { time: string; kind: string; detail: string };
+
+export function fetchLiveSettings(strategyId: string, readOnly: boolean): Promise<LiveSettings> {
+  return read(`/api/live/settings/${encodeURIComponent(strategyId)}`, readOnly);
+}
+
+export async function saveLiveSettings(strategyId: string, body: LiveSettings): Promise<LiveSettings> {
+  const response = await fetch(`/api/live/settings/${encodeURIComponent(strategyId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new ApiError(text || response.statusText, response.status);
+  }
+  return (await response.json()) as LiveSettings;
+}
+
+export function fetchAudit(readOnly: boolean): Promise<AuditRow[]> {
+  return read("/api/live/audit", readOnly);
+}
+
+export function fetchTickLive(readOnly: boolean): Promise<TickLiveStatus> {
+  return read("/api/live/tick/status", readOnly);
+}
+
+export async function startTickLive(body: LiveSettings & { confirmLive: boolean }): Promise<TickLiveStatus> {
+  const response = await fetch("/api/live/tick/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new ApiError(text || response.statusText, response.status);
+  }
+  return (await response.json()) as TickLiveStatus;
+}
+
+export async function stopTickLive(): Promise<TickLiveStatus> {
+  const response = await fetch("/api/live/tick/stop", { method: "POST" });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as TickLiveStatus;
+}
+
+export async function killLive(): Promise<TickLiveStatus> {
+  const response = await fetch("/api/live/kill", { method: "POST" });
+  if (!response.ok) {
+    throw new ApiError(response.statusText, response.status);
+  }
+  return (await response.json()) as TickLiveStatus;
 }
 
 export async function stopRunner(): Promise<RunnerStatus> {

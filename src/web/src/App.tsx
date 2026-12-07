@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, importStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
+import { deleteStrategy, fetchMarketBars, fetchSession, fetchSmoke, fetchStrategies, fetchStrategy, sessionAccount, sessionLogin, sessionLogout, sessionReconnect, sessionStatus } from "./api";
 import { ChartPane, type ChartThemeName } from "./ChartPane";
 import { LoginScreen, type FubonStatus } from "./LoginScreen";
+import { ChartDesk } from "./ChartDesk";
 import { LiveRuntimePanel } from "./LiveRuntimePanel";
+import { NewStrategyDialog } from "./NewStrategyDialog";
 import { ResearchPanel } from "./ResearchPanel";
 import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
 
@@ -44,6 +46,8 @@ export function App() {
   const [fubon, setFubon] = useState<FubonStatus | null>(null);
   const [loginOpen, setLoginOpen] = useState(true);
   const [theme, setTheme] = useState<ChartThemeName>(() => (localStorage.getItem("algotrader.theme") === "light" ? "light" : "dark"));
+  const [importOpen, setImportOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<StrategySummary | null>(null);
   const connectionRef = useRef<HubConnection | null>(null);
 
   useEffect(() => {
@@ -102,9 +106,12 @@ export function App() {
     let cancelled = false;
     sessionStatus(readOnly)
       .then((status) => {
-        if (!cancelled) {
-          setFubon(status);
-          setLoginOpen(status.state !== "Connected");
+        if (cancelled) {
+          return;
+        }
+        setFubon(status);
+        if (status.state === "Connected") {
+          setLoginOpen(false);
         }
       })
       .catch(() => undefined);
@@ -214,22 +221,6 @@ export function App() {
   const chartBars = showingMarket ? marketBars : (details?.bars ?? []);
   const chartMarkers = showingMarket ? [] : (details?.markers ?? []);
 
-  async function onImport(file: File) {
-    if (readOnly) {
-      return;
-    }
-    setError("");
-    try {
-      const imported = await importStrategy(file, readOnly);
-      const rows = await fetchStrategies(readOnly);
-      setStrategies(rows);
-      setSelectedId(imported.id);
-      setMode("strategy");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Import failed.");
-    }
-  }
-
   function applyBacktest(result: BacktestResult) {
     setDetails((current) =>
       current
@@ -304,86 +295,57 @@ export function App() {
           ) : (
             <div className="chart-host empty">Loading chart…</div>
           )}
-          <footer className="chart-note">
-            <div>
-              <strong>{showingMarket ? `TX~ ${barType.label}` : (details?.name ?? "Strategy")}</strong>
-              <span>{showingMarket ? "Session aligned" : details?.status}</span>
-            </div>
-            <p>
-              {showingMarket
-                ? approximated
+          {showingMarket && (
+            <footer className="chart-note">
+              <div>
+                <strong>{`TX~ ${barType.label}`}</strong>
+                <span>Session aligned</span>
+              </div>
+              <p>
+                {approximated
                   ? "No tick archive yet. Tick, volume, and range bars use one print per 1-minute close."
-                  : smoke || "Local 1-minute sample shaped like the Fubon feed."
-                : details?.windowNote}
-            </p>
-            {!showingMarket && details?.openPositionProfit ? (
-              <span>
-                Closed {formatProfit(details.closedTradeNet)} · open {formatProfit(details.openPositionProfit)}
-              </span>
-            ) : null}
-            {!showingMarket && details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
-            {!showingMarket && details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
-            {!readOnly && (
-              <label className="import">
-                Import
-                <input
-                  type="file"
-                  accept=".txt,.el,.pine"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (file) {
-                      void onImport(file);
-                    }
-                  }}
-                />
-              </label>
-            )}
-          </footer>
+                  : smoke || "Local 1-minute sample shaped like the Fubon feed."}
+              </p>
+            </footer>
+          )}
           {!showingMarket && selected && (
-            <>
-              <ResearchPanel
-                strategyId={selected.id}
-                readOnly={readOnly}
-                onApplied={applyBacktest}
-                onProgress={setProgress}
-              />
-              <LiveRuntimePanel strategyId={selected.id} symbol="TX~" readOnly={readOnly} />
-            </>
+            <ChartDesk
+              strategyId={selected.id}
+              strategies={strategies}
+              trades={details?.trades ?? []}
+              readOnly={readOnly}
+              onStrategy={(id) => {
+                setSelectedId(id);
+                setMode("strategy");
+              }}
+              description={(
+                <>
+                  <footer className="chart-note">
+                    <div>
+                      <strong>{details?.name ?? "Strategy"}</strong>
+                      <span>{details?.status}</span>
+                    </div>
+                    <p>{details?.description || details?.windowNote}</p>
+                    {details?.openPositionProfit ? (
+                      <span>
+                        Closed {formatProfit(details.closedTradeNet)} · open {formatProfit(details.openPositionProfit)}
+                      </span>
+                    ) : null}
+                    {details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
+                    {details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
+                  </footer>
+                  <ResearchPanel
+                    strategyId={selected.id}
+                    readOnly={readOnly}
+                    onApplied={applyBacktest}
+                    onProgress={setProgress}
+                  />
+                  <LiveRuntimePanel strategyId={selected.id} symbol={details?.symbol || "TX~"} readOnly={readOnly} />
+                </>
+              )}
+            />
           )}
           {progress && <p className="research-message">{progress}</p>}
-          {!showingMarket && details && details.trades.length > 0 && (
-            <div className="trades">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Side</th>
-                    <th>Entry</th>
-                    <th>Exit</th>
-                    <th>Prices</th>
-                    <th>Qty</th>
-                    <th>Profit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {details.trades.map((trade) => (
-                    <tr key={trade.tradeNumber}>
-                      <td>{trade.tradeNumber}</td>
-                      <td>{trade.side}</td>
-                      <td>{trade.entrySignal}</td>
-                      <td>{trade.exitSignal}</td>
-                      <td>
-                        {trade.entryPrice} → {trade.exitPrice}
-                      </td>
-                      <td>{trade.quantity}</td>
-                      <td className={profitClass(trade.profit)}>{formatProfit(trade.profit)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </main>
         <aside className="sidebar">
           <h2>Bars</h2>
@@ -410,7 +372,7 @@ export function App() {
           <h2>Strategies</h2>
           <ul>
             {strategies.map((strategy) => (
-              <li key={strategy.id}>
+              <li key={strategy.id} className="strategy-wrap">
                 <button
                   type="button"
                   className={!showingMarket && strategy.id === selectedId ? "strategy selected" : "strategy"}
@@ -427,17 +389,86 @@ export function App() {
                       : ""}
                   </span>
                   <span className="strategy-row">
-                    <em>{strategy.engine === "native" ? "Native" : "PowerLanguage"}</em>
+                    <em>{engineLabel(strategy)}</em>
                     <strong className={profitClass(strategy.netProfit)}>{formatProfit(strategy.netProfit)}</strong>
                   </span>
                 </button>
+                {strategy.status === "Imported" && (
+                  <button
+                    type="button"
+                    className="strategy-delete"
+                    aria-label={`刪除 ${strategy.name}`}
+                    disabled={readOnly}
+                    onClick={() => setPendingDelete(strategy)}
+                  >
+                    ×
+                  </button>
+                )}
               </li>
             ))}
+            <li>
+              <button type="button" className="strategy strategy-add" disabled={readOnly} onClick={() => setImportOpen(true)}>
+                <span className="plus" aria-hidden="true">+</span>
+                <span>新增策略</span>
+              </button>
+            </li>
           </ul>
         </aside>
       </div>
+      <NewStrategyDialog
+        open={importOpen}
+        readOnly={readOnly}
+        onClose={() => setImportOpen(false)}
+        onImported={(id) => {
+          localStorage.setItem(`algotrader.desk.${id}`, "description");
+          void fetchStrategies(readOnly).then((rows) => {
+            setStrategies(rows);
+            setSelectedId(id);
+            setMode("strategy");
+          });
+        }}
+      />
+      {pendingDelete && (
+        <div className="login-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingDelete(null); }}>
+          <div className="login-card strategy-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-strategy-title">
+            <h2 id="delete-strategy-title">刪除策略</h2>
+            <p>刪除「{pendingDelete.name}」？內建策略不受影響。</p>
+            <div className="dialog-actions">
+              <button type="button" className="secondary" onClick={() => setPendingDelete(null)}>取消</button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  const id = pendingDelete.id;
+                  setPendingDelete(null);
+                  void deleteStrategy(id).then(() => fetchStrategies(readOnly)).then((rows) => {
+                    setStrategies(rows);
+                    if (selectedId === id) {
+                      setSelectedId("");
+                      setMode("market");
+                      setDetails(null);
+                    }
+                  });
+                }}
+              >
+                刪除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function engineLabel(strategy: StrategySummary): string {
+  if (strategy.engine === "native") {
+    return "Native";
+  }
+  if (strategy.engine === "pine" || (strategy.engine === "imported" && strategy.windowNote.startsWith("Pine"))) {
+    return "Pine";
+  }
+  return "PowerLanguage";
 }
 
 function formatProfit(value: number | null): string {

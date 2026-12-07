@@ -67,7 +67,8 @@ public sealed record Fill(
     double Price,
     int Quantity,
     double Commission,
-    int BarIndex);
+    int BarIndex,
+    string? IntentId = null);
 
 public sealed record Position(PositionSide Side, int Quantity, double AveragePrice)
 {

@@ -16,12 +16,8 @@ public sealed class FubonLiveMarketStreamGateway : IFubonMarketStreamClient
 
     public FubonStreamOutcome Subscribe(string symbol)
     {
-        if (!IsLinked)
-        {
-            return new FubonStreamOutcome(false, false, "Fubon SDK is not linked.");
-        }
-
-        return new FubonStreamOutcome(true, false, $"Awaiting Kevin to verify websocket subscribe for {symbol}.");
+        var outcome = _sdk.SubscribeFutureTrades(symbol, afterHours: false);
+        return new FubonStreamOutcome(IsLinked || outcome.Accepted, outcome.Accepted, outcome.Detail);
     }
 
     public void Unsubscribe(string symbol)

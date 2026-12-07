@@ -2,10 +2,12 @@ using System.Globalization;
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Application.Backtesting;
 using AlgoTrader.Application.Charts;
+using AlgoTrader.Application.Market;
 using AlgoTrader.Application.PowerLanguage;
 using AlgoTrader.Application.Strategies;
 using AlgoTrader.Domain.Backtest;
 using AlgoTrader.Domain.Market;
+using AlgoTrader.Domain.Sessions;
 using AlgoTrader.Domain.Trading;
 
 namespace AlgoTrader.Infrastructure.SampleData;
@@ -20,6 +22,7 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
     private readonly List<StrategyChart> _imported = [];
     private readonly Dictionary<string, Func<IReadOnlyDictionary<string, double>, IStrategy>> _importedFactories = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyList<StrategyParameter>> _importedInputs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _pineSources = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
 
     public SampleStrategyCatalog(
@@ -159,45 +162,120 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             return selected;
         }
 
+        StrategyChart? imported;
+        lock (_gate)
+        {
+            imported = _imported.FirstOrDefault(chart => chart.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (imported is not null)
+        {
+            return SampleSeries(imported.Timeframe);
+        }
+
         return DemoData();
     }
 
     public BacktestReport RerunNative(string id) => Run(id, new BacktestConfig());
 
+    public bool TryGetPineSource(string strategyId, out string source)
+    {
+        lock (_gate)
+        {
+            return _pineSources.TryGetValue(strategyId, out source!);
+        }
+    }
+
+    public void RememberPineSource(string strategyId, string source)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(strategyId);
+        ArgumentNullException.ThrowIfNull(source);
+        lock (_gate)
+        {
+            _pineSources[strategyId] = source;
+        }
+    }
+
     public async Task<StrategyImportResult> ImportAsync(StrategyImportRequest request, CancellationToken cancellationToken = default)
     {
-        var importer = _importers.FirstOrDefault(candidate => candidate.CanImport(request.FileName));
-        if (importer is null)
+        if (string.IsNullOrWhiteSpace(request.Content))
         {
-            return StrategyImportResult.Failed([$"No importer accepts '{request.FileName}'. Use .txt, .el, or .pine."]);
+            return StrategyImportResult.Failed(["請貼上或上傳策略原文。"]);
         }
 
-        var imported = await importer.ImportAsync(request, cancellationToken);
+        var fileName = StrategyImportNames.ResolveFileName(request.FileName, request.Language, request.Content);
+        var normalized = request with { FileName = fileName };
+        var importer = _importers.FirstOrDefault(candidate => candidate.CanImport(fileName));
+        if (importer is null)
+        {
+            return StrategyImportResult.Failed([$"沒有匯入器接受 '{fileName}'。請用 .pine、.pla、.els、.el 或 .txt。"]);
+        }
+
+        var imported = await importer.ImportAsync(normalized, cancellationToken);
         if (!imported.Success || imported.CreateStrategy is null || imported.StrategyId is null)
         {
             return imported;
         }
 
+        var requested = string.IsNullOrWhiteSpace(request.Name)
+            ? imported.StrategyId
+            : StrategyImportNames.Slug(request.Name);
+        var displayName = string.IsNullOrWhiteSpace(request.Name) ? imported.Name ?? requested : request.Name.Trim();
+        var pine = fileName.EndsWith(".pine", StringComparison.OrdinalIgnoreCase);
         string uniqueId;
         StrategyChart chart;
         lock (_gate)
         {
-            uniqueId = AllocateId(imported.StrategyId);
-            chart = RunImported(uniqueId, imported.Name ?? uniqueId, imported.CreateStrategy, imported.CreateWithInputs);
+            uniqueId = AllocateId(requested);
+            chart = RunImported(
+                uniqueId,
+                displayName,
+                imported.CreateStrategy,
+                imported.CreateWithInputs,
+                request.Symbol,
+                request.Timeframe,
+                pine);
             _imported.RemoveAll(existing => existing.Id.Equals(chart.Id, StringComparison.OrdinalIgnoreCase));
             _imported.Add(chart);
             _importedFactories[chart.Id] = imported.CreateWithInputs ?? (_ => imported.CreateStrategy());
             _importedInputs[chart.Id] = (imported.CreateWithInputs?.Invoke(new Dictionary<string, double>()) ?? imported.CreateStrategy()).Parameters;
         }
 
-        if (uniqueId.Equals(imported.StrategyId, StringComparison.OrdinalIgnoreCase))
+        if (pine)
         {
-            return imported;
+            RememberPineSource(chart.Id, request.Content);
         }
 
         var diagnostics = imported.Diagnostics.ToList();
-        diagnostics.Add($"Imported id '{uniqueId}' because '{imported.StrategyId}' is already in the catalog.");
-        return imported with { StrategyId = uniqueId, Diagnostics = diagnostics };
+        if (!uniqueId.Equals(requested, StringComparison.OrdinalIgnoreCase))
+        {
+            diagnostics.Add($"Imported id '{uniqueId}' because '{requested}' is already in the catalog.");
+        }
+
+        return imported with { StrategyId = chart.Id, Name = chart.Name, Diagnostics = diagnostics };
+    }
+
+    public bool TryDeleteImported(string strategyId)
+    {
+        if (string.IsNullOrWhiteSpace(strategyId))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            var key = _importedFactories.Keys.FirstOrDefault(item => item.Equals(strategyId, StringComparison.OrdinalIgnoreCase));
+            if (key is null)
+            {
+                return false;
+            }
+
+            _imported.RemoveAll(chart => chart.Id.Equals(key, StringComparison.OrdinalIgnoreCase));
+            _importedFactories.Remove(key);
+            _importedInputs.Remove(key);
+            _pineSources.Remove(key);
+            return true;
+        }
     }
 
     private IReadOnlyList<StrategyChart> Build()
@@ -260,29 +338,85 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             OpenPositionProfit: open);
     }
 
-    private StrategyChart RunImported(string id, string name, Func<IStrategy> create, Func<IReadOnlyDictionary<string, double>, IStrategy>? withInputs)
+    private StrategyChart RunImported(
+        string id,
+        string name,
+        Func<IStrategy> create,
+        Func<IReadOnlyDictionary<string, double>, IStrategy>? withInputs,
+        string? symbol,
+        string? timeframe,
+        bool pine)
     {
-        var series = LoadSeries(id);
-        var bars = series.Primary.Bars;
+        MultiDataSeries series;
+        string displaySymbol;
+        string displayTime;
+        string description;
+        if (_bars is not null && _bars.TryLoadSelection(id, out var loaded))
+        {
+            series = loaded;
+            displaySymbol = string.IsNullOrWhiteSpace(symbol) ? series.Primary.Instrument.Symbol : symbol.Trim();
+            displayTime = series.Primary.Timeframe.Label;
+            description = $"{name}，{displaySymbol} {displayTime}。回測使用已選的 bar source。";
+        }
+        else
+        {
+            series = SampleSeries(timeframe);
+            displaySymbol = string.IsNullOrWhiteSpace(symbol) ? SampleMarketLibrary.Symbol : symbol.Trim();
+            displayTime = series.Primary.Timeframe.Label;
+            description = $"{name}，{displaySymbol} {displayTime}。回測使用內建 TX 日盤樣本。";
+        }
+
         var report = _engine.Run((withInputs ?? (_ => create()))(new Dictionary<string, double>()), series, new BacktestConfig());
+        var kind = pine ? "Pine" : "PowerLanguage";
         return new StrategyChart(
             id,
             name,
-            series.Primary.Instrument.Symbol,
-            series.Primary.Timeframe.Label,
+            displaySymbol,
+            displayTime,
             "imported",
             "Imported",
-            "Imported study. The first pass uses the embedded 2024-10-29 TX day session unless a bar source is already selected.",
+            description,
             report.NetProfit,
             report.TradeCount,
-            ReportWindowNote(series, report),
-            bars,
+            $"{kind} study backtested on the sample session. {ReportWindowNote(series, report)}",
+            series.Primary.Bars,
             report.Signals,
             report.Trades,
             report.WinRate,
             report.MaxDrawdown,
             report.ClosedTradeNet,
             report.OpenPositionProfit);
+    }
+
+    private static MultiDataSeries SampleSeries(string? timeframe)
+    {
+        var (bars, minutes) = ImportedSeries(timeframe);
+        return new MultiDataSeries(
+        [
+            new DataStream(1, Instrument.TaiwanIndexFutures, Timeframe.Minutes(minutes), bars, MaxBarsBack: 1),
+        ]);
+    }
+
+    private static (IReadOnlyList<Bar> Bars, int Minutes) ImportedSeries(string? timeframe)
+    {
+        var minutes = 1;
+        if (!string.IsNullOrWhiteSpace(timeframe))
+        {
+            var digits = new string(timeframe.Where(char.IsDigit).ToArray());
+            if (int.TryParse(digits, out var parsed) && parsed > 0)
+            {
+                minutes = parsed;
+            }
+        }
+
+        var oneMinute = SampleMarketLibrary.BuildTaiwanIndexOneMinute(new DateOnly(2024, 10, 29));
+        if (minutes <= 1)
+        {
+            return (oneMinute, 1);
+        }
+
+        var aggregated = new BarAggregator().AggregateSessionMinutes(oneMinute, minutes, TradingSession.TaiwanIndexFutures);
+        return (aggregated.Count > 0 ? aggregated : oneMinute, aggregated.Count > 0 ? minutes : 1);
     }
 
     private MultiDataSeries DemoData()
@@ -352,7 +486,9 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             Bars = series.Primary.Bars,
             ReportedNetProfit = report.NetProfit,
             ReportedTradeCount = report.TradeCount,
-            WindowNote = ReportWindowNote(series, report),
+            WindowNote = chart.WindowNote.StartsWith("Pine", StringComparison.Ordinal)
+                ? "Pine study backtested on the sample session. " + ReportWindowNote(series, report)
+                : ReportWindowNote(series, report),
             Markers = report.Signals,
             Trades = report.Trades,
             WinRate = report.WinRate,

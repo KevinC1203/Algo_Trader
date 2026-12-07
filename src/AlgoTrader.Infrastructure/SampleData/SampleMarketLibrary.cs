@@ -56,15 +56,20 @@ public sealed class SampleMarketLibrary
     {
         var open = new DateTimeOffset(date.ToDateTime(new TimeOnly(8, 45)), TimeSpan.FromHours(8));
         var bars = new List<Bar>(300);
-        var previous = 23000d;
+        var price = 22800d;
+        // Six regimes of 50 bars. The slope flips hard enough for RSI(14) to cross 30 and 70,
+        // and the move is wide enough for the bundled RSI strategy's 4% / 2% exits to close.
+        double[] slopes = [16, -18, 14, -16, 12, -14];
         for (var i = 1; i <= 300; i++)
         {
-            var close = 23000d + (i % 17) - 8d;
-            var barOpen = previous;
-            var high = Math.Max(barOpen, close) + (i % 3);
-            var low = Math.Min(barOpen, close) - (i % 2);
-            bars.Add(new Bar(open.AddMinutes(i), barOpen, high, low, close, 10 + (i % 5)));
-            previous = close;
+            var slope = slopes[(i - 1) / 50];
+            var wiggle = ((i % 7) - 3) * 1.5;
+            var close = price + slope + wiggle;
+            var barOpen = price;
+            var high = Math.Max(barOpen, close) + 3;
+            var low = Math.Min(barOpen, close) - 3;
+            bars.Add(new Bar(open.AddMinutes(i), barOpen, high, low, close, 20 + (i % 9)));
+            price = close;
         }
 
         return bars;

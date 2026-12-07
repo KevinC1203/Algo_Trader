@@ -3,8 +3,11 @@ import {
   fetchLiveTradingStatus,
   fetchRunnerStatus,
   fetchStreamStatus,
+  fetchTickLive,
+  killLive,
   startRunner,
   startStream,
+  startTickLive,
   stopRunner,
   stopStream,
 } from "./api";
@@ -21,13 +24,25 @@ export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
   const [trading, setTrading] = useState("disarmed");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [trigger, setTrigger] = useState<"tick" | "bar">("tick");
+  const [mode, setMode] = useState<"paper" | "live">("paper");
+  const [confirmLive, setConfirmLive] = useState(false);
+  const [tickStatus, setTickStatus] = useState("idle");
 
   const refresh = useCallback(async () => {
-    const [streamStatus, runnerStatus, tradeStatus] = await Promise.all([
+    const [streamStatus, runnerStatus, tradeStatus, tick] = await Promise.all([
       fetchStreamStatus(false),
       fetchRunnerStatus(false),
       fetchLiveTradingStatus(false),
+      fetchTickLive(false),
     ]);
+    setTickStatus(
+      tick.running
+        ? `${tick.mode} ${tick.trigger} ticks=${tick.ticksSeen} sent=${tick.ordersSent} rejected=${tick.ordersRejected} ${tick.reconciliation}`
+        : tick.killed
+          ? "killed"
+          : "idle",
+    );
     setStream(streamStatus.running ? `${streamStatus.source}` : "idle");
     setRunner(
       runnerStatus.running
@@ -87,6 +102,56 @@ export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
     }
   }
 
+  async function onStartTicks() {
+    if (readOnly) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await startTickLive({
+        strategyId,
+        symbol,
+        mode,
+        trigger,
+        confirmLive,
+        account: "",
+        orderQuantity: 1,
+        orderType: "market",
+        timeInForce: "ROD",
+        slippageTicks: 0,
+        session: "both",
+        warmupBars: 60,
+        maxPosition: 20,
+        maxOrderQuantity: 10,
+        maxOrdersPerMinute: 30,
+        maxDailyLoss: 50000,
+        duplicateWindowSeconds: 1,
+        enforceTradingHours: true,
+        flattenOnKill: true,
+        replay: "sample",
+        paceMs: 0,
+        csv: null,
+      });
+      await refresh();
+      setMessage(mode === "live" ? "Tick runner asked for the Fubon test environment." : "Tick runner started in paper mode.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Tick runner refused.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onKill() {
+    setBusy(true);
+    try {
+      await killLive();
+      await refresh();
+      setMessage("Kill switch: working orders cancelled and the runner stopped.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onStopRunner() {
     setBusy(true);
     try {
@@ -131,8 +196,38 @@ export function LiveRuntimePanel({ strategyId, symbol, readOnly }: Props) {
           <button type="button" className="secondary" disabled={busy} onClick={() => void onStopRunner()}>
             Stop runner
           </button>
+          <label>
+            Trigger
+            <select value={trigger} onChange={(event) => setTrigger(event.target.value as "tick" | "bar")}>
+              <option value="tick">Every tick</option>
+              <option value="bar">Bar close</option>
+            </select>
+          </label>
+          <label>
+            Mode
+            <select value={mode} onChange={(event) => setMode(event.target.value as "paper" | "live")}>
+              <option value="paper">Paper</option>
+              <option value="live">Fubon test</option>
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" checked={confirmLive} onChange={(event) => setConfirmLive(event.target.checked)} />
+            I confirm test-environment orders
+          </label>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || (mode === "live" && !confirmLive)}
+            onClick={() => void onStartTicks()}
+          >
+            Start tick runner
+          </button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => void onKill()}>
+            Kill switch
+          </button>
         </div>
       )}
+      <p className="muted">Tick runner: {tickStatus}</p>
       {message && <p className="research-message">{message}</p>}
     </section>
   );

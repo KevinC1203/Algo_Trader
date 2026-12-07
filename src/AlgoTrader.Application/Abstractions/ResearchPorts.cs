@@ -10,7 +10,8 @@ public sealed record DesiredOrder(
     OrderType Type,
     OrderTiming Timing,
     int Quantity,
-    double? Price);
+    double? Price,
+    string? IntentId = null);
 
 public enum IntentChange
 {

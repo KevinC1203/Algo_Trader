@@ -16,7 +16,9 @@ public sealed class PowerLanguageStrategyImporter : IStrategyImporter
     {
         var extension = Path.GetExtension(fileName);
         return extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) ||
-               extension.Equals(".el", StringComparison.OrdinalIgnoreCase);
+               extension.Equals(".el", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".els", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".pla", StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<StrategyImportResult> ImportAsync(StrategyImportRequest request, CancellationToken cancellationToken = default)

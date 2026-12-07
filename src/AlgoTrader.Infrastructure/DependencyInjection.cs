@@ -101,6 +101,38 @@ public static class DependencyInjection
         services.AddSingleton<ILiveMarketStream>(provider => provider.GetRequiredService<LiveMarketStreamService>());
         services.AddSingleton<LiveStrategyRunner>();
         services.AddSingleton<ILiveStrategyRunner>(provider => provider.GetRequiredService<LiveStrategyRunner>());
+        services.Configure<LiveTradingOptions>(configuration.GetSection(LiveTradingOptions.SectionName));
+        services.AddSingleton(provider => provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<LiveTradingOptions>>().Value);
+        services.AddSingleton<LiveTradingGate>();
+        services.AddSingleton<ILiveAuditLog>(provider =>
+        {
+            var options = provider.GetRequiredService<LiveTradingOptions>();
+            var path = options.AuditPath;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                path = Path.Combine(AppContext.BaseDirectory, "data", "live-audit.log");
+            }
+
+            var capacity = options.AuditCapacity > 0 ? options.AuditCapacity : 2000;
+            return new LiveAuditLog(capacity, path);
+        });
+        services.AddSingleton<ReplayMarketDataFeed>();
+        services.AddSingleton<FubonReflectionTickFeed>();
+        services.AddSingleton<IMarketDataFeed>(provider => provider.GetRequiredService<ReplayMarketDataFeed>());
+        services.AddSingleton<ILiveStrategySettingsStore>(provider =>
+        {
+            var options = provider.GetRequiredService<LiveTradingOptions>();
+            var path = options.SettingsPath;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                path = Path.Combine(AppContext.BaseDirectory, "data", "live-settings");
+            }
+
+            return new FileLiveStrategySettingsStore(path);
+        });
+        services.AddSingleton<FubonVenue>();
+        services.AddSingleton<TickLiveRunner>();
+        services.AddSingleton<ITickLiveRunner>(provider => provider.GetRequiredService<TickLiveRunner>());
         services.AddSingleton<IBrokerPositionSource, NullBrokerPositionSource>();
         services.Configure<TelegramOptions>(configuration.GetSection(TelegramOptions.SectionName));
         services.AddHttpClient(TelegramNotificationService.HttpClientName);

@@ -28,7 +28,10 @@ public sealed class FubonNeoOptions
     /// <summary>Missed pong count before disconnect for the 3-arg test ctor (default 2).</summary>
     public int TestConstructorArg2 { get; set; } = 2;
 
-    /// <summary>Test WebSocket URL; defaults to <see cref="FubonSdkGateway.TestSocket"/>.</summary>
+    /// <summary>
+    /// Must be the official Fubon test socket before any SDK instance is constructed.
+    /// Default is empty so nothing calls FubonSDK.
+    /// </summary>
     public string? TestWebSocketUrl { get; set; }
 
     public bool HasCredentials =>

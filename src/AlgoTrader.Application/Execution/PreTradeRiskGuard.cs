@@ -90,6 +90,14 @@ public sealed class PreTradeRiskGuard
         return violations;
     }
 
+    public void ResetRateWindow()
+    {
+        lock (_gate)
+        {
+            _recentSubmits.Clear();
+        }
+    }
+
     public void RecordSubmit(DateTimeOffset now)
     {
         lock (_gate)

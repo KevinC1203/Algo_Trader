@@ -1,156 +1,146 @@
-using System.Reflection;
 using AlgoTrader.Application.Abstractions;
+using AlgoTrader.Application.Execution;
+using AlgoTrader.Domain.Market;
+using AlgoTrader.Domain.Trading;
 using Microsoft.Extensions.Options;
 
 namespace AlgoTrader.Infrastructure.FubonNeo;
 
 /// <summary>
-/// The only place that talks to <c>FubonNeo.Sdk</c>. The package is loaded by reflection
-/// so this repo still builds before Kevin adds the nupkg.
-/// Password login calls <c>FubonSDK.Login</c>. API-key login calls <c>FubonSDK.ApikeyLogin</c>.
-/// Production uses <c>new FubonSDK()</c>. Test uses <see cref="FubonSdkActivator"/>
-/// (<c>FubonSDK(testSocketUrl)</c> or <c>FubonSDK(30, 2, testSocketUrl)</c> on 2.5.0).
+/// The only place that talks to the Fubon Neo SDK. Calls are refused unless
+/// <see cref="FubonSdkCallGate"/> allows the official test socket.
 /// </summary>
 public sealed class FubonSdkGateway : IFubonSdkClient
 {
-    public const string TestSocket = "wss://neoapitest.fbs.com.tw/TASP/XCPXWS";
+    public const string TestSocket = FubonSdkCallGate.OfficialTestWebSocketUrl;
 
-    private readonly FubonNeoOptions _options;
-    private readonly Type? _sdkType;
-    private object? _sdk;
+    private readonly FubonSdkCallGate _gate;
+    private readonly IFubonSdkTransport _transport;
+    private readonly List<FubonBrokerNotice> _notices = [];
+
+    public FubonSdkGateway(IOptions<FubonNeoOptions> options, LiveTradingOptions live)
+        : this(options, live, null)
+    {
+    }
 
     public FubonSdkGateway(IOptions<FubonNeoOptions> options)
+        : this(options, new LiveTradingOptions(), null)
     {
-        _options = options.Value;
-        _sdkType = FubonSdkLoader.ResolveSdkType(_options.SdkAssemblyPath);
-        LinkDetail = _sdkType is null
-            ? "Fubon SDK (FubonNeo) assembly not found. Install the 2.5.0 nupkg or set FubonNeo:SdkAssemblyPath."
-            : $"Fubon SDK linked: {_sdkType.Assembly.GetName().Name}.";
     }
 
     public FubonSdkGateway()
-        : this(Options.Create(new FubonNeoOptions()))
+        : this(Options.Create(new FubonNeoOptions()), new LiveTradingOptions(), null)
     {
     }
 
-    public bool IsLinked => _sdkType is not null;
+    internal FubonSdkGateway(IOptions<FubonNeoOptions> options, LiveTradingOptions live, IFubonSdkTransport? transport)
+    {
+        _gate = new FubonSdkCallGate(live, options.Value.TestWebSocketUrl);
+        _transport = transport ?? new FubonSdkReflection(options.Value);
+        _transport.Notice += notice =>
+        {
+            lock (_notices)
+            {
+                _notices.Add(notice);
+            }
+
+            BrokerNoticeReceived?.Invoke(notice);
+        };
+        _transport.Trade += tick => TradeReceived?.Invoke(tick);
+        var sdkType = FubonSdkLoader.ResolveSdkType(options.Value.SdkAssemblyPath);
+        IsLinked = sdkType is not null;
+        LinkDetail = sdkType is null
+            ? "Fubon SDK (FubonNeo) assembly not found. Install the 2.5.0 nupkg or set FubonNeo:SdkAssemblyPath."
+            : $"Fubon SDK linked: {sdkType.Assembly.GetName().Name}.";
+    }
+
+    public bool IsLinked { get; }
 
     public string? LinkDetail { get; }
 
+    public IReadOnlyList<FubonBrokerNotice> BrokerNotices
+    {
+        get
+        {
+            lock (_notices)
+            {
+                return _notices.ToArray();
+            }
+        }
+    }
+
+    public event Action<Tick>? TradeReceived;
+
+    public event Action<FubonBrokerNotice>? BrokerNoticeReceived;
+
     public FubonSdkLoginOutcome Login(FubonLoginCredentials credentials)
     {
-        if (_sdkType is null)
+        if (!_gate.Allow(out var reason))
         {
-            return new FubonSdkLoginOutcome(false, false, LinkDetail, []);
+            return new FubonSdkLoginOutcome(false, false, IsLinked ? reason : LinkDetail, []);
         }
 
-        var (instance, constructError) = FubonSdkActivator.Create(_sdkType, credentials.Environment, _options);
-        if (instance is null)
+        if (credentials.Environment != FubonEnvironment.Test)
         {
-            return new FubonSdkLoginOutcome(true, false, constructError ?? "Could not create FubonSDK instance.", []);
+            return new FubonSdkLoginOutcome(false, false, "Fubon SDK login is only sent to the test socket.", []);
         }
 
-        _sdk = instance;
-        var methodName = credentials.Method == FubonLoginMethod.ApiKey ? "ApikeyLogin" : "Login";
-        var secret = credentials.Method == FubonLoginMethod.ApiKey ? credentials.ApiKey : credentials.Password;
-        var method = _sdkType.GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance);
-        if (method is null || _sdk is null)
-        {
-            return new FubonSdkLoginOutcome(true, false, $"Fubon SDK has no {methodName} method.", []);
-        }
-
-        try
-        {
-            var result = method.Invoke(_sdk, [credentials.Account, secret, credentials.CertificatePath, credentials.CertificatePassword]);
-            if (result is null)
-            {
-                return new FubonSdkLoginOutcome(true, false, "Fubon SDK returned an empty login result.", []);
-            }
-
-            var success = ReadBool(result, "is_success", "IsSuccess");
-            var message = ReadString(result, "message", "Message");
-            var data = ReadObject(result, "data", "Data");
-            if (success)
-            {
-                TryInitRealtime(_sdk);
-            }
-
-            return new FubonSdkLoginOutcome(true, success, message, ReadAccounts(data));
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException is not null)
-        {
-            return new FubonSdkLoginOutcome(true, false, ex.InnerException.Message, []);
-        }
-        catch (Exception ex)
-        {
-            return new FubonSdkLoginOutcome(true, false, ex.Message, []);
-        }
+        return _transport.Login(credentials);
     }
 
     public void Logout()
     {
-        if (_sdk is null)
+        if (!_gate.Allow(out _))
         {
             return;
         }
 
-        var method = _sdk.GetType().GetMethod("Logout", BindingFlags.Public | BindingFlags.Instance)
-            ?? _sdk.GetType().GetMethod("logout", BindingFlags.Public | BindingFlags.Instance);
-        method?.Invoke(_sdk, null);
-        _sdk = null;
+        _transport.Logout();
     }
 
-    private static void TryInitRealtime(object sdk)
+    public FubonTradeOutcome PlaceFuturesOrder(BrokerOrderRequest request, string account)
     {
-        var method = sdk.GetType().GetMethod("InitRealtime", BindingFlags.Public | BindingFlags.Instance)
-            ?? sdk.GetType().GetMethod("initRealtime", BindingFlags.Public | BindingFlags.Instance);
-        method?.Invoke(sdk, null);
-    }
-
-    private static IReadOnlyList<FubonTradingAccount> ReadAccounts(object? data)
-    {
-        if (data is not System.Collections.IEnumerable rows)
+        ArgumentNullException.ThrowIfNull(request);
+        if (!_gate.Allow(out var reason))
         {
-            return [];
+            return new FubonTradeOutcome(false, false, null, reason);
         }
 
-        var accounts = new List<FubonTradingAccount>();
-        foreach (var row in rows)
+        if (!FubonFuturesOrderMap.TryPlace(request, account, out var spec, out var error))
         {
-            if (row is null)
-            {
-                continue;
-            }
-
-            accounts.Add(new FubonTradingAccount(
-                ReadString(row, "name", "Name") ?? "",
-                ReadString(row, "account", "Account") ?? "",
-                ReadString(row, "branch_no", "BranchNo") ?? "",
-                ReadString(row, "account_type", "AccountType") ?? ""));
+            return new FubonTradeOutcome(IsLinked, false, null, error);
         }
 
-        return accounts;
+        return _transport.PlaceOrder(spec);
     }
 
-    private static bool ReadBool(object target, params string[] names)
+    public FubonTradeOutcome CancelFuturesOrder(string brokerOrderId, string account)
     {
-        var value = ReadObject(target, names);
-        return value is bool flag && flag;
-    }
-
-    private static string? ReadString(object target, params string[] names) => ReadObject(target, names)?.ToString();
-
-    private static object? ReadObject(object target, params string[] names)
-    {
-        foreach (var name in names)
+        if (!_gate.Allow(out var reason))
         {
-            var property = target.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
-            if (property is not null)
-            {
-                return property.GetValue(target);
-            }
+            return new FubonTradeOutcome(false, false, null, reason);
         }
 
-        return null;
+        if (string.IsNullOrWhiteSpace(brokerOrderId))
+        {
+            return new FubonTradeOutcome(IsLinked, false, null, "A broker order id is required.");
+        }
+
+        return _transport.CancelOrder(account, brokerOrderId);
+    }
+
+    public FubonMarketSubscribeOutcome SubscribeFutureTrades(string symbol, bool afterHours)
+    {
+        if (!_gate.Allow(out var reason))
+        {
+            return new FubonMarketSubscribeOutcome(false, reason);
+        }
+
+        if (string.IsNullOrWhiteSpace(symbol))
+        {
+            return new FubonMarketSubscribeOutcome(false, "Symbol is required.");
+        }
+
+        return _transport.SubscribeTrades(symbol.Trim(), afterHours);
     }
 }
