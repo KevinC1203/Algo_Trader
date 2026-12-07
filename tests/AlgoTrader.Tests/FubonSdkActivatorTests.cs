@@ -1,4 +1,5 @@
 using AlgoTrader.Application.Abstractions;
+using AlgoTrader.Application.Execution;
 using AlgoTrader.Infrastructure.FubonNeo;
 
 namespace AlgoTrader.Tests;
@@ -11,11 +12,11 @@ public class FubonSdkActivatorTests
         var (instance, error) = FubonSdkActivator.Create(
             typeof(FakeFubonSdkV25),
             FubonEnvironment.Test,
-            new FubonNeoOptions());
+            OfficialTestOptions());
         Assert.Null(error);
         var typed = Assert.IsType<FakeFubonSdkV25>(instance);
         Assert.Equal("url", typed.Mode);
-        Assert.Equal(FubonSdkGateway.TestSocket, typed.SocketUrl);
+        Assert.Equal(FubonSdkCallGate.OfficialTestWebSocketUrl, typed.SocketUrl);
     }
 
     [Fact]
@@ -24,24 +25,47 @@ public class FubonSdkActivatorTests
         var (instance, error) = FubonSdkActivator.Create(
             typeof(FakeFubonSdkPing),
             FubonEnvironment.Test,
-            new FubonNeoOptions { TestConstructorArg1 = 30, TestConstructorArg2 = 2 });
+            OfficialTestOptions(30, 2));
         Assert.Null(error);
         var typed = Assert.IsType<FakeFubonSdkPing>(instance);
         Assert.Equal(30ul, typed.PongInterval);
         Assert.Equal(2L, typed.MissedCount);
-        Assert.Equal(FubonSdkGateway.TestSocket, typed.SocketUrl);
+        Assert.Equal(FubonSdkCallGate.OfficialTestWebSocketUrl, typed.SocketUrl);
     }
 
     [Fact]
-    public void Production_uses_parameterless_constructor()
+    public void Empty_or_production_url_does_not_construct()
+    {
+        var empty = FubonSdkActivator.Create(typeof(FakeFubonSdkV25), FubonEnvironment.Test, new FubonNeoOptions());
+        Assert.Null(empty.Instance);
+        Assert.Contains("TestWebSocketUrl", empty.Error, StringComparison.Ordinal);
+
+        var productionUrl = FubonSdkActivator.Create(
+            typeof(FakeFubonSdkV25),
+            FubonEnvironment.Test,
+            new FubonNeoOptions { TestWebSocketUrl = "wss://example.invalid/prod" });
+        Assert.Null(productionUrl.Instance);
+        Assert.Contains("TestWebSocketUrl", productionUrl.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Production_environment_does_not_construct()
     {
         var (instance, error) = FubonSdkActivator.Create(
             typeof(FakeFubonSdkV25),
             FubonEnvironment.Production,
-            new FubonNeoOptions());
-        Assert.Null(error);
-        Assert.IsType<FakeFubonSdkV25>(instance);
+            OfficialTestOptions());
+        Assert.Null(instance);
+        Assert.Contains("test environment", error, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static FubonNeoOptions OfficialTestOptions(int arg1 = 30, int arg2 = 2) =>
+        new()
+        {
+            TestWebSocketUrl = FubonSdkCallGate.OfficialTestWebSocketUrl,
+            TestConstructorArg1 = arg1,
+            TestConstructorArg2 = arg2,
+        };
 
     public sealed class FakeFubonSdkV25
     {

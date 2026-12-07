@@ -31,10 +31,12 @@ Every `cursor/phase*` and `cursor/fubon-login-ui-f90f` and `cursor/research-cont
 
 | PR | Repo | Base | State on 2026-12-07 |
 | --- | --- | --- | --- |
-| [AlgoTrader #13](https://github.com/KevinC1203/Algo_Trader/pull/13) | Algo_Trader | `main` | OPEN. Head `cursor/live-tick-trading`. GitHub `mergeable=CONFLICTING`, `mergeStateStatus=DIRTY` |
+| [AlgoTrader #13](https://github.com/KevinC1203/Algo_Trader/pull/13) | Algo_Trader | `main` | OPEN. Head `cursor/live-tick-trading`. `main` is an ancestor (`01ea9f4`). GitHub `mergeable=true`, `mergeStateStatus=unstable` (CI secret) |
 | [PL2CS #9](https://github.com/KevinC1203/PL2CS/pull/9) | PL2CS | `main` | OPEN. Head `cursor/broker-fill-position-f7da`. Not merged |
 
-#13's six commits, all on top of `aa39247`:
+The merge in `01ea9f4` brought `main` (including #11's bar-source API) into this branch. The conflict list below is historical.
+
+#13's earlier six commits, all on top of `aa39247`:
 
 | SHA | Subject |
 | --- | --- |
@@ -62,7 +64,7 @@ A content merge against `main` conflicts in these paths (`git merge-tree` "chang
 - `src/web/src/api.ts`
 - `src/web/src/styles.css`
 
-#11 files that merge as additions, and are **absent on this branch**, include `BarSourceEndpoints.cs`, `BacktestBarLibrary.cs`, `BarSourceLoader.cs`, `ProductInfo.cs`, `FunctionalFixTests.cs`. Their routes (`POST /api/barsources`, `POST /api/barsources/path`, `PUT /api/strategies/{id}/barsource`) exist on `main` only.
+Those #11 files are on this branch after `01ea9f4`. Their routes (`POST /api/barsources`, `POST /api/barsources/path`, `PUT /api/strategies/{id}/barsource`) respond here.
 
 ## Submodules
 
@@ -75,7 +77,7 @@ Both URLs are private. CI secret `PL2CS_READ_TOKEN` (Contents: Read on both repo
 
 ## Done on this branch, by area
 
-Phase 0–5 and the PL2CS host are on `main` and are also in this branch's ancestry except the #11 delta described above.
+Phase 0–5, the PL2CS host, and the #11 bar-source library are on this branch.
 
 Tick trading added here, and covered by tests in `TickLiveTests`, `LiveSettingsTests`, and `StrategyImportApiTests`:
 
@@ -83,7 +85,7 @@ Tick trading added here, and covered by tests in `TickLiveTests`, `LiveSettingsT
 - PL2CS tick and bar-close evaluation, with warmup applied through `WarmupBars`.
 - Pine evaluation through `tools/pine_live_bridge.py`, including warmup that does not leave the host flat while the engine is short.
 - Risk, duplicate window, trading-hours filter, kill plus optional flatten, audit log.
-- Live orders gated by `LiveTrading:Enabled`, `Environment=Test`, and `confirmLive`. The gateway still does not call the SDK.
+- Live orders gated by `LiveTrading:Enabled`, `Environment=Test`, `confirmLive`, and official `FubonNeo:TestWebSocketUrl`. `FubonSdkReflection` calls `FutOpt.PlaceOrder` / `CancelOrder` only after that gate.
 - Per-strategy settings API. 409 while that strategy is running.
 - Import and delete API. Chart sidebar plus card and modal. Three desk tabs: **策略描述**, **回測報表**, **即時交易設定**.
 - Imported backtests use the 1-minute sample (or an aggregate of it). Empty reports render **無交易**. Pine cards are labeled Pine.
@@ -104,10 +106,8 @@ A later manual check on 2026-12-05, against a locally rebuilt server, confirmed 
 
 ## Known gaps
 
-- No real Fubon socket, login proof, or order acknowledgement. Reflection method names are unverified against SDK 2.5.0.
+- No real Fubon socket, login proof, or order acknowledgement on a machine that has the 2.5.0 nupkg. Method names match the official futures C# docs; the DLL has not been invoked here.
 - `FubonReflectionTickFeed` is not the `IMarketDataFeed` implementation `TickLiveRunner` receives.
-- `FubonTradingGateway` never invokes a resolved SDK method.
-- PR #13 conflicts with `main`. #11's bar-source library is missing here.
 - Two live stacks (coordinator/runner versus tick runner) do not share a position.
 - Settings, audit, and bars are local files or SQLite. Nothing is a multi-user store.
 - One tick runner at a time. One chart symbol stream.
@@ -116,8 +116,8 @@ A later manual check on 2026-12-05, against a locally rebuilt server, confirmed 
 
 ## What Kevin has to do
 
-1. Provide the real Fubon Neo SDK 2.5.0 signatures for tick subscribe and for futures place, cancel, and amend. `FubonReflectionTickFeed.SubscribeNames` and `FubonTradingGateway.InvokeTrading` currently guess `SubscribeTrades` / `SubscribeTrade` / `AddTradeHandler` / `Subscribe` and `PlaceOrder` / `SendOrder`, `CancelOrder` / `Cancel`, `AmendOrder` / `ModifyOrder`. They do not call those methods.
+1. Install Fubon Neo 2.5.0 and try the test socket with the env keys in `docs/fubon-sdk-setup.md`. Place and cancel still need that login; amend is not sent.
 2. Add the Actions secret `PL2CS_READ_TOKEN` (fine-grained PAT, Contents: Read on `KevinC1203/PL2CS` and `KevinC1203/pine2py`).
 3. Merge PL2CS #9, then re-pin `external/PL2CS` to that repo's `main`. Until then stay on `8161af8`.
-4. Reconcile #13 with `main` (the eight conflict paths plus the #11 additions), then merge #13. #12 is already on `main`; it does not need another merge.
+4. Review and merge #13. `main` is already in this branch. #12 is already on `main`; it does not need another merge.
 5. Reconcile any local work that still sits only on `cursor/functional-test-fixes-7563` if the squash dropped something. The other agent branches listed above are already in `main`.

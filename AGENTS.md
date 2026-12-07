@@ -8,7 +8,7 @@ Quick start for an AI coding agent continuing AlgoTrader. Read this, then [docs/
 
 Windows-first C# trading platform (`net10.0`). Domain models, ports, and engines live here. Fubon (富邦) Neo is the broker adapter. Charts are React + OpenAlgo Charts inside a Windows WebView2 shell. On Linux, `AlgoTrader.Desktop` compiles as a stub.
 
-The checked-out branch for new tick-trading work is `cursor/live-tick-trading` ([PR #13](https://github.com/KevinC1203/Algo_Trader/pull/13)). `origin/main` already contains PRs #2–#12. #13 does not merge cleanly. See [docs/STATUS.md](docs/STATUS.md) before rebasing.
+The checked-out branch for new tick-trading work is `cursor/live-tick-trading` ([PR #13](https://github.com/KevinC1203/Algo_Trader/pull/13)). `origin/main` already contains PRs #2–#12 and is an ancestor of this branch after `01ea9f4`. See [docs/STATUS.md](docs/STATUS.md) before rebasing.
 
 ## Layout
 
@@ -57,7 +57,7 @@ cd src/web && npm run dev -- --host 127.0.0.1 --port 5173
 
 `Server:StopExistingListenOnStart` (default true) tries to replace an existing AlgoTrader listener on `127.0.0.1:5188`. Set `ALGOTRADER_STOP_EXISTING_LISTEN=0` to refuse that. The UI login screen has **Continue offline**; charts and paper replay work without a Fubon login.
 
-Last recorded full run on this branch (`b33363d`, 2026-12-05): `dotnet test` **132 passed**, 0 failed, and `npm run build` succeeded. That count was not re-run for the documentation commit. CI on this branch does not reach the tests: the backend job exits in `Fetch private PL2CS submodule` because the Actions secret `PL2CS_READ_TOKEN` is empty. The frontend job passes without the submodules.
+Last recorded full run on this branch: `dotnet test` **148 passed**, 0 failed. CI on this branch does not reach the tests: the backend job exits in `Fetch private PL2CS submodule` because the Actions secret `PL2CS_READ_TOKEN` is empty. The frontend job passes without the submodules.
 
 ## Safety rules
 
@@ -69,7 +69,7 @@ Live broker orders require all of these (`LiveTradingGate.AllowBrokerOrders`):
 2. `LiveTrading:Environment` is exactly `Test`. Any other value, including a production environment, is rejected.
 3. The request sets `confirmLive`, which the UI only sends after the checkbox **我確認這是富邦測試環境委託**.
 
-`FubonTradingGateway` is a reflection stub. `PlaceOrder` looks for `PlaceOrder` or `SendOrder` on `FubonNeo.Sdk.FubonSDK` and then returns `Awaiting Kevin to verify PlaceOrder on a test login` without invoking the method. `CancelOrder` / `AmendOrder` do the same for `Cancel` / `ModifyOrder`. When the SDK type is missing the message is `Fubon SDK is not linked.` The registered `IMarketDataFeed` is `ReplayMarketDataFeed`. `FubonReflectionTickFeed` is constructed but is not the feed the tick runner uses.
+Real Fubon Neo 2.5.0 calls (`Login` / `ApikeyLogin`, `FutOpt.PlaceOrder`, `FutOpt.CancelOrder`, `FutureOption.Subscribe` for `Trades`, and `OnFutoptOrder` / `OnFutoptOrderChanged` / `OnFutoptFilled`) run only when `LiveTrading:Enabled` is true, `LiveTrading:Environment` is `Test`, and `FubonNeo:TestWebSocketUrl` is `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`. The default config leaves that URL empty, so nothing constructs `FubonSDK`. Production `new FubonSDK()` is not used. Amend is not sent. Stop orders are refused before any SDK call. The registered `IMarketDataFeed` is still `ReplayMarketDataFeed`; `FubonReflectionTickFeed` is constructed but is not the feed the tick runner uses.
 
 Do not commit personal id, password, certificate paths, Telegram bot tokens, or the submodule PAT. Environment variables `FubonNeo__PersonalId`, `FubonNeo__Password`, and `FubonNeo__CertificatePath` are the local-only way to set credentials.
 

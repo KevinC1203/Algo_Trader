@@ -2,31 +2,27 @@
 
 Prioritized from the 2026-12-07 snapshot in [STATUS.md](STATUS.md). Each item is unfinished. Acceptance criteria name files that exist today. Do not start these by placing real orders. Paper and the Fubon test environment stay behind `LiveTradingGate`.
 
-## 1. Make PR #13 merge onto `main`
+## 1. Merge PR #13 onto `main`
 
-`cursor/live-tick-trading` conflicts with `origin/main` in `README.md`, `DependencyInjection.cs`, `SampleStrategyCatalog.cs`, `ServerHost.cs`, `appsettings.json`, `App.tsx`, `api.ts`, and `styles.css`. `main` also adds the PR #11 bar-source library (`BarSourceEndpoints`, `BacktestBarLibrary`, `BarSourceLoader`), which this branch does not have.
-
-Acceptance:
-
-- `git merge origin/main` (or rebase) completes and the eight files keep both the tick-runner registrations and the #11 bar-source routes.
-- `POST /api/barsources`, `POST /api/barsources/path`, and `PUT /api/strategies/{id}/barsource` respond on the merged tree.
-- Import, tick start, and the plus-card UI still behave as in [ARCHITECTURE.md](ARCHITECTURE.md).
-- `dotnet test AlgoTrader.slnx` and `npm run build` pass, including `FunctionalFixTests` from #11 and `TickLiveTests` / `StrategyImportApiTests` from this branch.
-
-Risk: `SampleStrategyCatalog` and `ServerHost` were edited on both sides. A naive take of one side drops either imported-study backtests or the bar-source API.
-
-## 2. Real Fubon test-environment login and order methods
-
-`FubonTradingGateway.InvokeTrading` finds `PlaceOrder`/`SendOrder`, `CancelOrder`/`Cancel`, and `AmendOrder`/`ModifyOrder` by reflection and then returns without calling them. `FubonReflectionTickFeed` guesses subscribe names and is not the `IMarketDataFeed` given to `TickLiveRunner`.
+`origin/main` is an ancestor of `cursor/live-tick-trading` (`01ea9f4`). The bar-source API from #11 and the tick runner from #13 are both on this branch.
 
 Acceptance:
 
-- Kevin supplies the SDK 2.5.0 signatures. The gateway calls the real place and cancel on a test login and records the broker order id.
-- A test double still covers the unlinked path (`Fubon SDK is not linked.`). No test loads a production account.
-- `LiveTrading:Enabled`, `Environment=Test`, and `confirmLive` still all have to be true. The UI checkbox **我確認這是富邦測試環境委託** stays mandatory.
+- Review and merge [PR #13](https://github.com/KevinC1203/Algo_Trader/pull/13).
+- After merge, `POST /api/barsources`, tick start, and the plus-card UI still behave as in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## 2. Verify Fubon test-environment login on a machine with the SDK
+
+The documented 2.5.0 methods are wired behind `FubonSdkCallGate`. This machine has no nupkg and no test account, so reflection against the real DLL is unverified. `FubonReflectionTickFeed` is still not the `IMarketDataFeed` given to `TickLiveRunner`.
+
+Acceptance:
+
+- On a Windows box with Fubon Neo 2.5.0 and a test account, set the keys in [fubon-sdk-setup.md](fubon-sdk-setup.md), log in, subscribe to trades, place one limit, and cancel it.
+- A test double still covers the unlinked and gated-off paths. No test loads a production account.
+- `LiveTrading:Enabled`, `Environment=Test`, official `TestWebSocketUrl`, and `confirmLive` still all have to be true. The UI checkbox **我確認這是富邦測試環境委託** stays mandatory.
 - `FubonSdkCandleSource` can fetch one historical minute series and the test compares it with `BuildTaiwanIndexOneMinute` only as a shape check (end-labeled, UTC+8), not as equal prices.
 
-Risk: wrong argument order on the reflected call sends a real test order. Keep the first call behind an explicit test-account config and the existing gate. Do not add a production environment value that `AllowBrokerOrders` accepts.
+Risk: wrong argument order on the reflected call sends a real test order. Keep the first call behind the existing gate. Do not add a production environment value that `AllowBrokerOrders` accepts.
 
 ## 3. Real tick feed wired into the tick runner
 

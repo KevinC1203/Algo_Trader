@@ -4,7 +4,7 @@ using AlgoTrader.Domain.Trading;
 namespace AlgoTrader.Infrastructure.FubonNeo;
 
 /// <summary>
-/// Reflection-only trading surface. When the SDK is not linked, returns structured failures.
+/// Forwards futures place/cancel to <see cref="IFubonSdkClient"/>. Amend is not sent.
 /// </summary>
 public sealed class FubonTradingGateway : IFubonTradingClient
 {

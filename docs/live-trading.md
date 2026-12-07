@@ -13,15 +13,19 @@ Strategies can run on every trade print. Bar close stays available as `trigger=b
   "EnforceTradingHours": true,
   "StaleTickSeconds": 30,
   "Account": ""
+},
+"FubonNeo": {
+  "TestWebSocketUrl": ""
 }
 ```
 
 | Key | Meaning |
 | --- | --- |
-| `Enabled` | Master switch. `false` rejects every broker place and cancel |
-| `Environment` | Must be `Test`. Any other value rejects broker orders |
+| `Enabled` | Master switch. `false` rejects every broker place and cancel, and every SDK call |
+| `Environment` | Must be `Test`. Any other value rejects broker orders and SDK calls |
+| `FubonNeo:TestWebSocketUrl` | Must be `wss://neoapitest.fbs.com.tw/TASP/XCPXWS` before `FubonSDK` is constructed. Default empty |
 | `EnforceTradingHours` | Taiwan index futures day 08:45–13:45 and night 15:00–05:00, `Asia/Taipei` |
-| `Account` | Account string passed to the reflected `PlaceOrder` |
+| `Account` | Account string passed to `FutOpt.PlaceOrder` |
 | `PowerLanguage:Engine` | `Pl2cs` so tick mode can host a PL2CS `LiveSession` |
 
 The chart desk tab 即時交易設定 stores per-strategy order size, session, risk limits, flatten-on-kill, and the replay source. Saving is rejected while that strategy is running. The UI cannot turn off `LiveTrading:Enabled` or change `Environment`. Live mode still needs the confirmation checkbox. Paper and replay modes play the bundled TX day session or a CSV (`time,price,size[,bid,ask]`, offset defaults to UTC+8) without a Fubon login.
@@ -32,7 +36,7 @@ The UI also requires the checkbox “我確認這是富邦測試環境委託” 
 
 | Piece | Role |
 | --- | --- |
-| `IMarketDataFeed` | `ReplayMarketDataFeed` for paper and tests. `FubonReflectionTickFeed` looks for `SubscribeTrades`, `SubscribeTrade`, `AddTradeHandler`, or `Subscribe` on `FubonNeo.Sdk.FubonSDK` |
+| `IMarketDataFeed` | `ReplayMarketDataFeed` for paper and tests. `FubonReflectionTickFeed` calls `SubscribeFutureTrades` (`FutureOptionChannel.Trades`) but is not bound to the tick runner |
 | `TickLiveRunner` | One tick at a time. PowerLanguage uses `LiveSession.OnTick` after `Warmup`. Pine starts `tools/pine_live_bridge.py`, which speaks `schemas/live-interface.v1.json` as JSON lines |
 | `FubonVenue` | `IExecutionVenue`. Paper mode keeps a local position. Live mode calls `IFubonTradingClient` only after the gate opens |
 | `PreTradeRiskGuard` | Max order qty, max position, daily loss, fat-finger ticks, orders per minute |
@@ -50,11 +54,11 @@ Ticks are domain `Tick` values: symbol, `DateTimeOffset` at UTC+8 for the Taipei
 1. Install the SDK with `scripts/install-fubon-sdk.ps1` and set `FubonNeo:Mode` to `Live` plus the test login variables. Do not commit those secrets.
 2. Set `LiveTrading:Enabled` to `true`, `LiveTrading:Environment` to `Test`, and `LiveTrading:Account` to the futures test account.
 3. Start the server and the web UI. Open a strategy, then the 即時交易設定 tab. Leave mode on 模擬, replay on 內建 TX 日盤, and press 啟動. The status line shows ticks, the paper position, and fills. A paced replay (`重播間隔`) updates about once a second.
-4. Switch mode to Fubon test, check the confirmation box, and start again. The first place/cancel still goes through reflection. `FubonTradingGateway` returns “Awaiting Kevin to verify PlaceOrder” until a logged-in SDK instance exposes `PlaceOrder` or `SendOrder`. No production environment is accepted.
+4. Set `FubonNeo:TestWebSocketUrl` to `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`. Switch mode to Fubon test, check the confirmation box, and start again. Place/cancel go through `FubonSdkGateway` → `FutOpt.PlaceOrder` / `CancelOrder` after login. No production environment is accepted.
 5. Hit Kill switch. Working orders are cancelled and the runner stops.
 
 `dotnet test` uses `RecordingGateway` and `ReplayMarketDataFeed`. Those doubles do not load `FubonNeo.dll`.
 
 ## APIs that still need a real login
 
-The feed looks for the four subscribe names above and does not call them without a live SDK instance. Trade-callback argument shapes (price, volume, bid, ask, serial) are normalized by `PublishReflected` once Kevin confirms the 2.5.0 event signature. Order payloads use the existing `FubonOrderMapper` (ROD/IOC/FOK, market/limit/stop, day/night) and are not sent until `PlaceOrder`/`SendOrder` exists on a test login.
+`FubonSdkReflection` maps the documented 2.5.0 names. This process has not opened the test socket. Trade prints are parsed by `FubonTradePrintParser` (trial prints are skipped). Order fields come from `FubonFuturesOrderMap` (Buy/Sell, Limit/Market, Rod/Ioc/Fok, Future/FutureNight, Auto). Stop orders are refused. Amend is not sent. `TickLiveRunner` still receives `ReplayMarketDataFeed` until live ticks are wired.

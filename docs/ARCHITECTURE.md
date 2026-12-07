@@ -136,9 +136,9 @@ sequenceDiagram
 
 There is a second, older live path. `LiveMarketStreamService` plus `LiveStrategyRunner` (Phase 4) and `LiveTradingCoordinator` (Phase 3) still serve `/api/live/stream/*`, `/api/live/runner/*`, `/api/live/arm`, and `/api/live/desired`. `PaperFillSimulator` updates `InMemoryOrderExecutionService` tickets and raises `BrokerExecutionEvent` through `PaperFillBridgeService`. The chart desk starts the tick runner, not this older coordinator. Do not assume the two paths share one position.
 
-`FubonReflectionTickFeed` looks for `SubscribeTrades`, `SubscribeTrade`, `AddTradeHandler`, or `Subscribe` on the SDK type. Those names are guesses. `PublishReflected` is the normalizer tests call. The feed does not open a socket when the SDK is absent, and nothing in DI routes it to `TickLiveRunner`.
+`FubonSdkCallGate` is the SDK switch: `LiveTrading:Enabled`, `Environment=Test`, and `FubonNeo:TestWebSocketUrl` must be `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`. `FubonSdkGateway` refuses login, place, cancel, logout, and trade subscribe when the gate is closed. `FubonSdkReflection` then calls the documented 2.5.0 surface (`Login` / `ApikeyLogin`, `FutOpt.PlaceOrder` / `CancelOrder`, `FutureOption.Subscribe(Trades)`, `OnFutoptOrder` / `OnFutoptOrderChanged` / `OnFutoptFilled`). Production `new FubonSDK()` is not used. Cancel needs the `FutOptOrderResult` stored from PlaceOrder. Stop orders never reach the SDK. Amend returns without a call.
 
-`FubonTradingGateway.InvokeTrading` resolves the method and then returns without calling it: `Awaiting Kevin to verify {PlaceOrder|CancelOrder|AmendOrder} on a test login.`
+`FubonReflectionTickFeed` forwards `SubscribeFutureTrades`. `PublishReflected` is still the normalizer tests call. The feed does not open a socket when the SDK is absent, and nothing in DI routes it to `TickLiveRunner` (`IMarketDataFeed` stays `ReplayMarketDataFeed`).
 
 ## Strategy import and settings
 
