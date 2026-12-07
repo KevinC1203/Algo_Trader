@@ -4,6 +4,7 @@ import { deleteStrategy, fetchMarketBars, fetchSession, fetchSmoke, fetchStrateg
 import { ChartPane, type ChartThemeName } from "./ChartPane";
 import { LoginScreen, type FubonStatus } from "./LoginScreen";
 import { ChartDesk } from "./ChartDesk";
+import { LiveRuntimePanel } from "./LiveRuntimePanel";
 import { NewStrategyDialog } from "./NewStrategyDialog";
 import { ResearchPanel } from "./ResearchPanel";
 import type { BacktestResult, BarDto, StrategyDetails, StrategySummary } from "./types";
@@ -105,9 +106,12 @@ export function App() {
     let cancelled = false;
     sessionStatus(readOnly)
       .then((status) => {
-        if (!cancelled) {
-          setFubon(status);
-          setLoginOpen(status.state !== "Connected");
+        if (cancelled) {
+          return;
+        }
+        setFubon(status);
+        if (status.state === "Connected") {
+          setLoginOpen(false);
         }
       })
       .catch(() => undefined);
@@ -223,6 +227,9 @@ export function App() {
         ? {
             ...current,
             netProfit: result.netProfit,
+            closedTradeNet: result.closedTradeNet,
+            openPositionProfit: result.openPositionProfit,
+            netIncludingOpen: result.netIncludingOpen,
             tradeCount: result.trades,
             maxDrawdown: result.maxDrawdown,
             winRate: result.winRate,
@@ -232,6 +239,10 @@ export function App() {
         : current,
     );
     setMode("strategy");
+    if (selectedId) {
+      void fetchStrategy(selectedId, readOnly).then(setDetails).catch(() => undefined);
+      void fetchStrategies(readOnly).then(setStrategies).catch(() => undefined);
+    }
   }
 
   return (
@@ -252,7 +263,9 @@ export function App() {
           <span className="pill">{readOnly ? "Read-only" : "Desktop"}</span>
           {selected && !showingMarket && (
             <span className="pill">
-              {formatProfit(selected.netProfit)} · {selected.tradeCount ?? 0} trades
+              {selected.openPositionProfit
+                ? `Closed ${formatProfit(selected.closedTradeNet)} · incl. open ${formatProfit(selected.netIncludingOpen)} · ${selected.tradeCount ?? 0} trades`
+                : `${formatProfit(selected.netProfit)} · ${selected.tradeCount ?? 0} trades`}
             </span>
           )}
         </div>
@@ -313,6 +326,11 @@ export function App() {
                       <span>{details?.status}</span>
                     </div>
                     <p>{details?.description || details?.windowNote}</p>
+                    {details?.openPositionProfit ? (
+                      <span>
+                        Closed {formatProfit(details.closedTradeNet)} · open {formatProfit(details.openPositionProfit)}
+                      </span>
+                    ) : null}
                     {details?.maxDrawdown != null && <span>MDD {formatProfit(details.maxDrawdown)}</span>}
                     {details?.winRate != null && <span>Win {(details.winRate * 100).toFixed(0)}%</span>}
                   </footer>
@@ -322,6 +340,7 @@ export function App() {
                     onApplied={applyBacktest}
                     onProgress={setProgress}
                   />
+                  <LiveRuntimePanel strategyId={selected.id} symbol={details?.symbol || "TX~"} readOnly={readOnly} />
                 </>
               )}
             />
@@ -365,6 +384,9 @@ export function App() {
                   <span className="strategy-name">{strategy.name}</span>
                   <span className="strategy-sub">
                     {strategy.symbol} · {strategy.timeframe}
+                    {strategy.openPositionProfit
+                      ? ` · closed ${formatProfit(strategy.closedTradeNet)}`
+                      : ""}
                   </span>
                   <span className="strategy-row">
                     <em>{engineLabel(strategy)}</em>

@@ -9,6 +9,9 @@ export interface StrategySummary {
   netProfit: number | null;
   tradeCount: number | null;
   windowNote: string;
+  closedTradeNet: number | null;
+  openPositionProfit: number | null;
+  netIncludingOpen: number | null;
 }
 
 export interface BarDto {
@@ -149,9 +152,22 @@ export interface ResearchResult {
 export interface BacktestResult {
   strategyId: string;
   netProfit: number;
+  closedTradeNet: number;
+  openPositionProfit: number;
+  netIncludingOpen: number;
   maxDrawdown: number;
   winRate: number;
   trades: number;
   tradeList: TradeDto[];
   markers: MarkerDto[];
+}
+
+export interface BarSource {
+  id: string;
+  label: string;
+  symbol: string;
+  timeframe: string;
+  bars: number;
+  streams: number;
+  origin: string;
 }

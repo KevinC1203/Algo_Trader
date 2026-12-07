@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { countCombinations, fetchInputs, rerunBacktest, runResearch } from "./api";
-import type { BacktestResult, InputSpec, ResearchResult, StudySettings, TrialRow } from "./types";
+import { countCombinations, fetchBarSelection, fetchBarSources, fetchInputs, loadBarPath, rerunBacktest, runResearch, uploadBarFile } from "./api";
+import type { BacktestResult, BarSource, InputSpec, ResearchResult, StudySettings, TrialRow } from "./types";
 
 const presets: { id: string; label: string; commissionPerSide: number; transactionTaxRate: number }[] = [
   { id: "zero", label: "Zero", commissionPerSide: 0, transactionTaxRate: 0 },
@@ -45,6 +45,12 @@ export function ResearchPanel({ strategyId, readOnly, onApplied, onProgress }: R
   const [result, setResult] = useState<ResearchResult | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sources, setSources] = useState<BarSource[]>([]);
+  const [sourceId, setSourceId] = useState("");
+  const [sourceReady, setSourceReady] = useState(false);
+  const [barInterval, setBarInterval] = useState(5);
+  const [barStream, setBarStream] = useState(1);
+  const [barPath, setBarPath] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const combinations = useMemo(() => countCombinations(specs), [specs]);
 
@@ -82,6 +88,28 @@ export function ResearchPanel({ strategyId, readOnly, onApplied, onProgress }: R
     };
   }, [strategyId, readOnly]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setSourceReady(false);
+    Promise.all([fetchBarSources(readOnly), fetchBarSelection(strategyId, readOnly)])
+      .then(([rows, selection]) => {
+        if (cancelled) {
+          return;
+        }
+        setSources(rows);
+        setSourceId(selection.sourceId ?? "");
+        setSourceReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSourceReady(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [strategyId, readOnly]);
+
   function remember(nextSettings: StudySettings, nextSpecs: InputSpec[]) {
     setSettings(nextSettings);
     setSpecs(nextSpecs);
@@ -95,10 +123,10 @@ export function ResearchPanel({ strategyId, readOnly, onApplied, onProgress }: R
     setBusy(true);
     setMessage("");
     try {
-      const applied = await rerunBacktest(strategyId, settings, fixedInputs(specs));
+      const applied = await rerunBacktest(strategyId, settings, fixedInputs(specs), sourceReady ? sourceId : undefined);
       remember(settings, specs);
       onApplied(applied);
-      setMessage(`Backtest ${formatNumber(applied.netProfit)} · ${applied.trades} trades`);
+      setMessage(formatBacktest(applied));
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Backtest failed.");
     } finally {
@@ -134,6 +162,7 @@ export function ResearchPanel({ strategyId, readOnly, onApplied, onProgress }: R
           stepMonths,
           monteCarloPaths,
           stressMultipliers: parseMultipliers(stressText),
+          ...(sourceReady ? { barSourceId: sourceId } : {}),
         },
         abort.signal,
       );
@@ -160,9 +189,55 @@ export function ResearchPanel({ strategyId, readOnly, onApplied, onProgress }: R
       value: trial.parameters[spec.name] ?? spec.value,
     }));
     remember(settings, next);
-    const applied = await rerunBacktest(strategyId, settings, fixedInputs(next));
+    const applied = await rerunBacktest(strategyId, settings, fixedInputs(next), sourceReady ? sourceId : undefined);
     onApplied(applied);
     setMessage(`Applied ${formatParams(trial.parameters)}`);
+  }
+
+  async function onLoadBars(file: File) {
+    if (readOnly) {
+      return;
+    }
+    if (barStream > 1 && !sourceId) {
+      setMessage("Upload Data1 first, then set Stream to 2 and load the second file.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const source = await uploadBarFile(file, barInterval, readOnly, barStream, barStream > 1 ? sourceId : undefined);
+      const rows = await fetchBarSources(readOnly);
+      setSources(rows);
+      setSourceId(source.id);
+      setSourceReady(true);
+      setMessage(`Loaded ${source.label} (${source.bars} bars, ${source.streams} stream${source.streams === 1 ? "" : "s"}).`);
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Bar file was not loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onLoadPath() {
+    if (readOnly || barPath.trim().length === 0) {
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const loaded = await loadBarPath(barPath.trim(), readOnly);
+      const rows = await fetchBarSources(readOnly);
+      setSources(rows);
+      if (loaded.length === 1) {
+        setSourceId(loaded[0].id);
+      }
+      setSourceReady(true);
+      setMessage(loaded.length === 0 ? "That folder has no bar files." : `Loaded ${loaded.length} bar source${loaded.length === 1 ? "" : "s"}.`);
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Bar path was not loaded.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   const sorted = useMemo(() => {
@@ -176,6 +251,78 @@ export function ResearchPanel({ strategyId, readOnly, onApplied, onProgress }: R
       <div className="research-grid">
         <div>
           <h2>Backtest</h2>
+          <p className="hint">
+            Imported studies start on the embedded TX day session at the timeframe from the import dialog (one minute
+            unless another was chosen). Choose an MC export (ALGOTRADER_MC_SAMPLES) or load a bar file to replace that
+            series. Closed-trade net is separate from net including an open position.
+          </p>
+          <label className="stack">
+            Bar source
+            <select
+              aria-label="Bar source"
+              value={sourceId}
+              disabled={readOnly}
+              onChange={(event) => setSourceId(event.target.value)}
+            >
+              <option value="">Default sample session</option>
+              {sources.map((source) => (
+                <option key={source.id} value={source.id}>
+                  {source.label} · {source.bars} bars
+                </option>
+              ))}
+            </select>
+          </label>
+          {!readOnly && (
+            <>
+              <label>
+                Interval (min)
+                <input
+                  aria-label="Bar interval minutes"
+                  type="number"
+                  min={1}
+                  value={barInterval}
+                  onChange={(event) => setBarInterval(Number(event.target.value))}
+                />
+              </label>
+              <label>
+                Stream
+                <input
+                  aria-label="Bar stream"
+                  type="number"
+                  min={1}
+                  value={barStream}
+                  onChange={(event) => setBarStream(Number(event.target.value))}
+                />
+              </label>
+              <label className="import">
+                Load bar file
+                <input
+                  aria-label="Bar file"
+                  type="file"
+                  accept=".txt,.csv"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) {
+                      void onLoadBars(file);
+                    }
+                  }}
+                />
+              </label>
+              <label className="stack">
+                Bar path
+                <input
+                  aria-label="Bar file path"
+                  value={barPath}
+                  placeholder="File or MC sample folder"
+                  onChange={(event) => setBarPath(event.target.value)}
+                />
+              </label>
+              <button type="button" onClick={() => void onLoadPath()} disabled={busy || barPath.trim().length === 0}>
+                Load path
+              </button>
+            </>
+          )}
           <div className="preset-row">
             {presets.map((preset) => (
               <button
@@ -526,4 +673,11 @@ function formatParams(parameters: Record<string, number>) {
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value);
+}
+
+function formatBacktest(applied: BacktestResult) {
+  if (applied.openPositionProfit !== 0) {
+    return `Closed ${formatNumber(applied.closedTradeNet)} · incl. open ${formatNumber(applied.netIncludingOpen)} · ${applied.trades} closed trades`;
+  }
+  return `Backtest ${formatNumber(applied.netProfit)} · ${applied.trades} trades`;
 }

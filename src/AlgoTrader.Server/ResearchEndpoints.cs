@@ -57,6 +57,9 @@ public sealed class BacktestRequestDto
     public StudySettingsDto? Settings { get; set; }
 
     public Dictionary<string, double>? Inputs { get; set; }
+
+    /// <summary>Bar source id. Empty clears the selection. Null leaves the current selection.</summary>
+    public string? BarSourceId { get; set; }
 }
 
 public sealed class ResearchRequestDto
@@ -90,6 +93,9 @@ public sealed class ResearchRequestDto
     public int MonteCarloPaths { get; set; }
 
     public List<double>? StressMultipliers { get; set; }
+
+    /// <summary>Bar source id. Empty clears the selection. Null leaves the current selection.</summary>
+    public string? BarSourceId { get; set; }
 }
 
 public static class ResearchEndpoints
@@ -123,10 +129,11 @@ public static class ResearchEndpoints
             }
         });
 
-        app.MapPost("/api/backtests", (BacktestRequestDto body, IStrategyCatalog catalog, IHubContext<LiveHub> hub) =>
+        app.MapPost("/api/backtests", (BacktestRequestDto body, IStrategyCatalog catalog, IBacktestBarLibrary bars, IHubContext<LiveHub> hub) =>
         {
             try
             {
+                ApplyBarSource(body.StrategyId, body.BarSourceId, catalog, bars);
                 var settings = (body.Settings ?? new StudySettingsDto()).ToSettings();
                 settings.Validate();
                 var report = catalog.Run(body.StrategyId, settings.ToBacktestConfig(), body.Inputs);
@@ -152,10 +159,11 @@ public static class ResearchEndpoints
             }
         });
 
-        app.MapPost("/api/research/run", async (ResearchRequestDto body, IStrategyCatalog catalog, StudyOptimizer optimizer, IHubContext<LiveHub> hub, HttpContext http) =>
+        app.MapPost("/api/research/run", async (ResearchRequestDto body, IStrategyCatalog catalog, IBacktestBarLibrary bars, StudyOptimizer optimizer, IHubContext<LiveHub> hub, HttpContext http) =>
         {
             try
             {
+                ApplyBarSource(body.StrategyId, body.BarSourceId, catalog, bars);
                 var settings = (body.Settings ?? new StudySettingsDto()).ToSettings();
                 settings.Validate();
                 var specs = (body.Inputs ?? []).Select(input => input.ToSpec()).ToArray();
@@ -248,10 +256,24 @@ public static class ResearchEndpoints
         });
     }
 
+    private static void ApplyBarSource(string strategyId, string? barSourceId, IStrategyCatalog catalog, IBacktestBarLibrary bars)
+    {
+        _ = catalog.Get(strategyId);
+        if (barSourceId is null)
+        {
+            return;
+        }
+
+        bars.Select(strategyId, string.IsNullOrWhiteSpace(barSourceId) ? null : barSourceId);
+    }
+
     private static object ReportBody(string strategyId, BacktestReport report) => new
     {
         strategyId,
         netProfit = report.NetProfit,
+        closedTradeNet = report.ClosedTradeNet,
+        openPositionProfit = report.OpenPositionProfit,
+        netIncludingOpen = report.NetIncludingOpen,
         maxDrawdown = report.MaxDrawdown,
         winRate = report.WinRate,
         trades = report.TradeCount,

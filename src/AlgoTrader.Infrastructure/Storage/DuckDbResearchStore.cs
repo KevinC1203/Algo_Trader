@@ -14,14 +14,26 @@ public sealed class DuckDbResearchStore : IOptimizationResultWriter, ITradeListS
     private readonly string _root;
     private readonly DuckDBConnection _connection;
     private readonly Lock _gate = new();
+    private static readonly Lock SchemaGate = new();
 
     public DuckDbResearchStore(string root)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         _root = Path.GetFullPath(root);
         Directory.CreateDirectory(_root);
-        _connection = new DuckDBConnection($"DataSource={Path.Combine(_root, "research.duckdb")}");
-        _connection.Open();
+        // DuckDB catalog creates are not safe across two connections to one file.
+        // SchemaGate keeps a shared path from overlapping CREATE TABLE. Tests also
+        // pass a distinct root per host so the files never alias.
+        lock (SchemaGate)
+        {
+            _connection = new DuckDBConnection($"DataSource={Path.Combine(_root, "research.duckdb")}");
+            _connection.Open();
+            CreateSchema();
+        }
+    }
+
+    private void CreateSchema()
+    {
         using var command = _connection.CreateCommand();
         command.CommandText = """
             CREATE TABLE IF NOT EXISTS trials (

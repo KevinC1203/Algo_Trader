@@ -22,4 +22,15 @@ public sealed record StrategyChart(
     IReadOnlyList<StrategySignal> Markers,
     IReadOnlyList<TradeRecord>? Trades = null,
     double? WinRate = null,
-    double? MaxDrawdown = null);
+    double? MaxDrawdown = null,
+    double? ClosedTradeNet = null,
+    double? OpenPositionProfit = null)
+{
+    /// <summary>
+    /// Closed-trade net plus the open-position mark. When the split is absent this is <see cref="ReportedNetProfit"/>.
+    /// </summary>
+    public double? NetIncludingOpen =>
+        ClosedTradeNet is null && OpenPositionProfit is null
+            ? ReportedNetProfit
+            : (ClosedTradeNet ?? ReportedNetProfit ?? 0d) + (OpenPositionProfit ?? 0d);
+}

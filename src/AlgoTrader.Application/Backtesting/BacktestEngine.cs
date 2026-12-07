@@ -130,6 +130,7 @@ public sealed class BacktestEngine : IBacktestEngine
         var grossLoss = trades.Where(t => t.Profit < 0).Sum(t => -t.Profit);
         var net = trades.Sum(t => t.Profit);
         var ending = config.InitialCapital + net;
+        var lastClose = aligned.Count == 0 ? 0d : aligned[^1].Primary.Close;
         return new BacktestReport(
             strategy.Name,
             config,
@@ -144,7 +145,10 @@ public sealed class BacktestEngine : IBacktestEngine
             MaxDrawdown(equity),
             ending,
             trades.Count(t => t.Profit > 0),
-            trades.Count(t => t.Profit < 0));
+            trades.Count(t => t.Profit < 0))
+        {
+            OpenPositionProfit = Unrealized(position, lastClose, instrument),
+        };
     }
 
     private static void DeliverTicks(IStrategy strategy, BacktestStrategyContext context, MultiDataSeries data, int barIndex)
