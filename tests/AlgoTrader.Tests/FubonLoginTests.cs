@@ -37,7 +37,7 @@ public class FubonLoginTests
         {
             method = "Password",
             environment = "Test",
-            account = "A123456789",
+            account = "TEST-PERSONAL-ID",
             password = secret,
             certificatePath = "C:/certs/test.pfx",
             certificatePassword = "cert-secret",
@@ -53,7 +53,7 @@ public class FubonLoginTests
         {
             method = "ApiKey",
             environment = "Production",
-            account = "A123456789",
+            account = "TEST-PERSONAL-ID",
             apiKey = secret,
             certificatePath = "C:/certs/test.pfx",
             certificatePassword = "cert-secret",
@@ -65,20 +65,20 @@ public class FubonLoginTests
         {
             method = "ApiKey",
             environment = "Test",
-            account = "A123456789",
+            account = "TEST-PERSONAL-ID",
             certificatePath = "C:/certs/test.pfx",
         });
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
 
         var readOnly = new HttpRequestMessage(HttpMethod.Post, "/api/session/login");
         readOnly.Headers.Add("X-AlgoTrader-Access", "read-only");
-        readOnly.Content = JsonContent.Create(new { method = "Password", account = "A123456789" });
+        readOnly.Content = JsonContent.Create(new { method = "Password", account = "TEST-PERSONAL-ID" });
         var blocked = await client.SendAsync(readOnly);
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
     }
 
     private static FubonLoginCredentials Credentials(FubonLoginMethod method, string? password, string? apiKey) =>
-        new(method, FubonEnvironment.Test, "A123456789", "cert.pfx", "cert", password, apiKey);
+        new(method, FubonEnvironment.Test, "TEST-PERSONAL-ID", "cert.pfx", "cert", password, apiKey);
 
     private sealed class ScriptedFubonSession : IFubonSession
     {

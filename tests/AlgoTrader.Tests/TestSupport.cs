@@ -1,14 +1,27 @@
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Application.Backtesting;
 using AlgoTrader.Application.Market;
+using AlgoTrader.Application.PowerLanguage;
 using AlgoTrader.Domain.Backtest;
 using AlgoTrader.Domain.Market;
 using AlgoTrader.Domain.Trading;
+using AlgoTrader.Infrastructure.PineScript;
+using AlgoTrader.Infrastructure.PowerLanguage;
+using AlgoTrader.Infrastructure.SampleData;
 
 namespace AlgoTrader.Tests;
 
 internal static class TestSupport
 {
+    public const string DefaultStrategyId = BuiltInStrategies.DefaultId;
+
+    public static IReadOnlyList<IStrategyImporter> CatalogImporters() =>
+    [
+        new PowerLanguageStrategyImporter(new Pl2csPowerLanguageCompiler()),
+    ];
+
+    public static SampleStrategyCatalog SampleCatalog(IBacktestBarLibrary? bars = null) =>
+        new(Engine(), new SampleMarketLibrary(), CatalogImporters(), bars);
     public static Bar Bar(string iso, double open, double high, double low, double close, double volume = 1) =>
         new(DateTimeOffset.Parse(iso), open, high, low, close, volume);
 

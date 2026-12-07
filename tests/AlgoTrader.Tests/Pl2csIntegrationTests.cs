@@ -1,7 +1,6 @@
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Application.Backtesting;
 using AlgoTrader.Application.Market;
-using AlgoTrader.Application.Strategies;
 using AlgoTrader.Domain.Backtest;
 using AlgoTrader.Domain.Market;
 using AlgoTrader.Infrastructure;
@@ -61,9 +60,6 @@ public class Pl2csIntegrationTests
         Assert.Equal(trade.EntryPrice, taxed.EntryPrice);
         Assert.Equal(trade.ExitPrice, taxed.ExitPrice);
 
-        var native = engine.Run(new DemoHoldStrategy(), data, new BacktestConfig());
-        Assert.NotEmpty(native.Trades);
-
         var hosted = Assert.IsType<Pl2csHostedStrategy>(compiled.CreateStrategy());
         var barClose = new BacktestEngine(new MultiDataSynchronizer()).Run(hosted, data, new BacktestConfig());
         Assert.True(barClose.Orders.Count + barClose.Fills.Count > 0);
@@ -98,83 +94,6 @@ public class Pl2csIntegrationTests
         Assert.True(compiled.Success, string.Join("; ", compiled.Diagnostics));
         Assert.IsNotType<Pl2csHostedStrategy>(compiled.CreateStrategy!());
     }
-
-    [Fact]
-    public async Task Sample_entry_matches_are_reported_when_the_export_is_present()
-    {
-        var root = Environment.GetEnvironmentVariable("ALGOTRADER_MC_SAMPLES");
-        if (string.IsNullOrWhiteSpace(root))
-        {
-            root = Environment.GetEnvironmentVariable("PL2CS_MC_SAMPLES");
-        }
-
-        if (string.IsNullOrWhiteSpace(root))
-        {
-            root = "/tmp/mc-samples";
-        }
-
-        if (!Directory.Exists(root))
-        {
-            return;
-        }
-
-        var trades = System.Text.Json.JsonSerializer.Deserialize<List<McLeg>>(
-            File.ReadAllText(Path.Combine(FindRepo(), "tests", "AlgoTrader.Tests", "Fixtures", "PowerLanguage", "mc-trades.json")),
-            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        using var provider = Build(PowerLanguageEngineOptions.Pl2cs);
-        var pl2cs = provider.GetRequiredService<IPowerLanguageCompiler>();
-        var engine = provider.GetRequiredService<IBacktestEngine>();
-        var legacyCompiler = new PowerLanguageCompiler(new CustomFunctionRegistry());
-        var legacyEngine = new BacktestEngine(new MultiDataSynchronizer());
-        foreach (var (name, file, barsFile, minutes) in new[]
-        {
-            ("OB", "OB.txt", "TX~ 14 min.txt", 14),
-            ("TX_SX", "TX_SX.txt", "TX~ 5 分鐘.txt", 5),
-            ("TX_EKel14", "TX_EKel14.txt", "TX~ 14 分鐘.txt", 14),
-        })
-        {
-            var source = File.ReadAllText(Path.Combine(root, file));
-            var bars = MultiChartsBarParser.Parse(File.ReadAllText(Path.Combine(root, barsFile)));
-            var streams = new List<DataStream>
-            {
-                new(1, Instrument.TaiwanIndexFutures, Timeframe.Minutes(minutes), bars),
-            };
-            if (name == "TX_EKel14")
-            {
-                var data2 = MultiChartsBarParser.Parse(File.ReadAllText(Path.Combine(root, "TX~ 56 分鐘.txt")));
-                streams.Add(new DataStream(2, Instrument.TaiwanIndexFutures, Timeframe.Minutes(56), data2));
-            }
-
-            var data = new MultiDataSeries(streams);
-            var golden = trades.Where(leg => leg.Strategy == name && leg.Action.StartsWith("Enter", StringComparison.Ordinal)).ToList();
-            var beforeCompiled = await legacyCompiler.CompileAsync(new PowerLanguageSource(name, source, file));
-            Assert.True(beforeCompiled.Success, string.Join("; ", beforeCompiled.Diagnostics));
-            var before = legacyEngine.Run(beforeCompiled.CreateStrategy!(), data, new BacktestConfig());
-            var afterCompiled = await pl2cs.CompileAsync(new PowerLanguageSource(name, source, file));
-            Assert.True(afterCompiled.Success, string.Join("; ", afterCompiled.Diagnostics));
-            var afterStrategy = afterCompiled.CreateStrategy!();
-            var after = engine.Run(afterStrategy, data, new BacktestConfig());
-            var beforeHits = Match(golden, before, minutes);
-            var afterHits = Match(golden, after, minutes);
-            Console.WriteLine(
-                $"{name} entry match before {beforeHits}/{golden.Count} (trades {before.Trades.Count}, net {before.NetProfit:0}) after {afterHits}/{golden.Count} (trades {after.Trades.Count}, net {after.NetProfit:0})");
-            Assert.NotEmpty(after.Trades);
-
-            if (name == "TX_EKel14" && afterStrategy is Pl2csHostedStrategy hosted)
-            {
-                hosted.SpecifiedMaxBarsBack = 300;
-                var specified = engine.Run(hosted, data, new BacktestConfig());
-                Console.WriteLine(
-                    $"TX_EKel14 entry match after MaxBarsBack 300 {Match(golden, specified, minutes)}/{golden.Count} (trades {specified.Trades.Count}, net {specified.NetProfit:0})");
-            }
-        }
-    }
-
-    private static int Match(IReadOnlyList<McLeg> golden, BacktestReport report, int minutes) =>
-        golden.Count(leg => report.Trades.Any(trade =>
-            trade.EntrySignal == leg.Signal &&
-            Math.Abs((trade.EntryTime - leg.Stamp()).TotalMinutes) <= minutes &&
-            Math.Abs(trade.EntryPrice - leg.Price) <= 1));
 
     private static MultiDataSeries Session()
     {
@@ -225,15 +144,4 @@ public class Pl2csIntegrationTests
         throw new DirectoryNotFoundException("AlgoTrader.slnx was not found.");
     }
 
-    private sealed class McLeg
-    {
-        public string Strategy { get; set; } = "";
-        public string Action { get; set; } = "";
-        public string Signal { get; set; } = "";
-        public string Date { get; set; } = "";
-        public string Time { get; set; } = "";
-        public double Price { get; set; }
-
-        public DateTimeOffset Stamp() => new(DateTime.Parse($"{Date} {Time}"), TimeSpan.FromHours(8));
-    }
 }

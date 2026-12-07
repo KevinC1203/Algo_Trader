@@ -2,7 +2,7 @@ using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Application.Backtesting;
 using AlgoTrader.Application.PowerLanguage;
 using AlgoTrader.Application.Research;
-using AlgoTrader.Application.Strategies;
+using AlgoTrader.Domain.Trading;
 using AlgoTrader.Domain.Backtest;
 using AlgoTrader.Infrastructure.PowerLanguage;
 using System.Net;
@@ -58,11 +58,23 @@ public class ResearchControlTests
             .ToArray();
         var data = TestSupport.Series(bars);
         var engine = TestSupport.Engine();
-        var baseline = engine.Run(new DemoHoldStrategy(), data, new BacktestConfig());
-        var charged = engine.Run(new DemoHoldStrategy(), data, new BacktestConfig { CommissionPerContractPerSide = 40, TransactionTaxRate = 2e-5 });
+        var strategy = new ScriptStrategy(context =>
+        {
+            if (context.CurrentBar == 2)
+            {
+                context.Buy("LE", 1, OrderRequest.NextBarMarket());
+            }
+
+            if (context.MarketPosition == PositionSide.Long && context.CurrentBar == 12)
+            {
+                context.Sell("LX", 1, OrderRequest.NextBarMarket());
+            }
+        });
+        var baseline = engine.Run(strategy, data, new BacktestConfig());
+        var charged = engine.Run(strategy, data, new BacktestConfig { CommissionPerContractPerSide = 40, TransactionTaxRate = 2e-5 });
         var trade = Assert.Single(baseline.Trades);
         var taxed = Assert.Single(charged.Trades);
-        Assert.Equal((bars[12].Close - bars[2].Open) * 200d, trade.Profit);
+        Assert.Equal((trade.ExitPrice - trade.EntryPrice) * 200d, trade.Profit, 0);
         var tax = 2e-5 * 200d * (taxed.EntryPrice + taxed.ExitPrice);
         Assert.Equal(trade.Profit - 80d - tax, taxed.Profit, 6);
     }
@@ -81,42 +93,42 @@ public class ResearchApiTests : IClassFixture<Microsoft.AspNetCore.Mvc.Testing.W
     public async Task Backtest_settings_change_profit_and_bad_input_is_rejected()
     {
         var client = _factory.CreateClient();
-        var plain = await client.PostAsJsonAsync("/api/backtests", new { strategyId = "demo-hold" });
+        var plain = await client.PostAsJsonAsync("/api/backtests", new { strategyId = "ema-trail-cross" });
         Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
         var plainBody = await plain.Content.ReadFromJsonAsync<ProfitBody>();
         Assert.NotNull(plainBody);
 
         var charged = await client.PostAsJsonAsync("/api/backtests", new
         {
-            strategyId = "demo-hold",
+            strategyId = "ema-trail-cross",
             settings = new { commissionPerSide = 40, transactionTaxRate = 0, slippagePoints = 0, initialCapital = 100_000, maxEntriesPerDirection = 1, session = "taiwan-index" },
         });
         var chargedBody = await charged.Content.ReadFromJsonAsync<ProfitBody>();
         Assert.Equal(HttpStatusCode.OK, charged.StatusCode);
         Assert.NotNull(chargedBody);
-        Assert.Equal(plainBody!.NetProfit - 80d, chargedBody!.NetProfit, 6);
+        Assert.True(chargedBody!.NetProfit < plainBody!.NetProfit);
 
         var bad = await client.PostAsJsonAsync("/api/backtests", new
         {
-            strategyId = "demo-hold",
+            strategyId = "ema-trail-cross",
             settings = new { session = "nope" },
         });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
 
-        var inputs = await client.GetFromJsonAsync<InputBody>("/api/strategies/demo-hold/inputs");
+        var inputs = await client.GetFromJsonAsync<InputBody>("/api/strategies/ema-trail-cross/inputs");
         Assert.NotNull(inputs);
         Assert.True(inputs!.Runnable);
-        Assert.Contains(inputs.Inputs, input => input.Name == "exitBar");
+        Assert.Contains(inputs.Inputs, input => input.Name == "FastLen");
 
         var research = await client.PostAsJsonAsync("/api/research/run", new
         {
-            strategyId = "demo-hold",
+            strategyId = "ema-trail-cross",
             method = "grid",
             objective = "NetProfit",
             inputs = new object[]
             {
-                new { name = "exitBar", mode = "range", start = 12, end = 13, step = 1 },
-                new { name = "contracts", mode = "fixed", value = 1 },
+                new { name = "FastLen", mode = "range", start = 9, end = 10, step = 1 },
+                new { name = "SlowLen", mode = "fixed", value = 21 },
             },
         });
         Assert.Equal(HttpStatusCode.OK, research.StatusCode);
@@ -126,14 +138,14 @@ public class ResearchApiTests : IClassFixture<Microsoft.AspNetCore.Mvc.Testing.W
 
         var step = await client.PostAsJsonAsync("/api/research/run", new
         {
-            strategyId = "demo-hold",
-            inputs = new object[] { new { name = "exitBar", mode = "range", start = 1, end = 3, step = 0 } },
+            strategyId = "ema-trail-cross",
+            inputs = new object[] { new { name = "FastLen", mode = "range", start = 1, end = 3, step = 0 } },
         });
         Assert.Equal(HttpStatusCode.BadRequest, step.StatusCode);
 
         var readOnly = new HttpRequestMessage(HttpMethod.Post, "/api/research/run");
         readOnly.Headers.Add("X-AlgoTrader-Access", "read-only");
-        readOnly.Content = JsonContent.Create(new { strategyId = "demo-hold" });
+        readOnly.Content = JsonContent.Create(new { strategyId = "ema-trail-cross" });
         var blocked = await client.SendAsync(readOnly);
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
     }

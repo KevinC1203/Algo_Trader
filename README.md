@@ -6,9 +6,9 @@ Windows 優先的台指期量化交易平台。領域模型、策略埠與回測
 
 ## 現在能做什麼
 
-- 側欄列出內建策略（Demo Hold、OB、TX_SX、TX_EKel14）與匯入的 Pine / PowerLanguage。底部「+」卡片開置中對話框匯入。
+- 側欄列出內建 **EMA Cross + ATR Trail**（PowerLanguage）與你匯入的 Pine / PowerLanguage。底部「+」卡片開置中對話框匯入。
 - 圖表旁三個分頁：**策略描述**、**回測報表**、**即時交易設定**。
-- 匯入後先用內建 TX 日盤一分 K（2024-10-29 08:46–13:45，台北時間）回測；在策略描述選 bar source 後，下次回測改用該資料。
+- 預設回測使用內建 TX 日盤一分 K（2024-10-29 08:46–13:45，台北時間）；在策略描述選 bar source 後，下次回測改用該資料。
 - 即時交易設定可對樣本日或 CSV 做逐筆重播。PowerLanguage 走 PL2CS `LiveSession`，Pine 走 `tools/pine_live_bridge.py`。
 - 登入畫面可選 **Continue offline**：圖表與紙上重播不需要富邦帳號。
 
@@ -29,9 +29,44 @@ Windows 優先的台指期量化交易平台。領域模型、策略埠與回測
 3. `FubonNeo:TestWebSocketUrl` 為 `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`（預設空字串，不建立 `FubonSDK`）
 4. UI 勾選 **我確認這是富邦測試環境委託**（請求帶 `confirmLive`）
 
-正式環境的 `new FubonSDK()` 不會被使用。停損單在進 SDK 前被拒。改單不送。憑證、密碼、Telegram token 不要 commit；本機用 `FubonNeo__PersonalId`、`FubonNeo__Password`、`FubonNeo__CertificatePath`。
+正式環境的 `new FubonSDK()` 不會被使用。停損單在進 SDK 前被拒。改單不送。憑證、密碼、Telegram token 不要 commit；本機用 `FubonNeo__PersonalId`、`FubonNeo__Password`、`FubonNeo__CertificatePath` 等環境變數。
 
 安裝 SDK 與測試登入步驟見 [docs/fubon-sdk-setup.md](docs/fubon-sdk-setup.md)。逐筆執行細節見 [docs/live-trading.md](docs/live-trading.md)。
+
+## 內建策略範例（PowerLanguage）
+
+預設策略 id：`ema-trail-cross`。啟動時由 PL2CS 編譯嵌入資源 `src/AlgoTrader.Infrastructure/SampleData/ema-trail-cross.el`，掛在 `SampleStrategyCatalog` 唯一內建卡片上。
+
+```
+Inputs:
+    FastLen(9),
+    SlowLen(21),
+    ATRLen(14),
+    TrailMult(2.0);
+
+Variables:
+    fastMA(0),
+    slowMA(0),
+    atrVal(0),
+    trailStop(0);
+
+fastMA = XAverage(Close, FastLen);
+slowMA = XAverage(Close, SlowLen);
+atrVal = AvgTrueRange(ATRLen); { SIMPLE average of TrueRange -- not Wilder }
+
+If fastMA Crosses Over slowMA Then
+    Buy ("EMA Cross") Next Bar at Market;
+
+If fastMA Crosses Under slowMA Then
+    Sell ("EMA Exit") Next Bar at Market;
+
+If MarketPosition = 1 Then Begin
+    trailStop = Highest(High, 10) - TrailMult * atrVal;
+    Sell ("Trail") Next Bar at trailStop Stop;
+End;
+```
+
+PL2CS 的 `AvgTrueRange` 走 `Average(TrueRange, Len)`（簡單平均，非 Wilder）。長倉進出；`Sell` 為出場。
 
 ## 目錄
 
@@ -65,7 +100,7 @@ dotnet test AlgoTrader.slnx
 cd src/web && npm ci && npm run build
 ```
 
-CI 的 backend job 在 Actions secret `PL2CS_READ_TOKEN` 未設定時會停在抓 submodule，到不了測試。frontend job 不需要 submodule。
+CI 的 backend job 需要 Actions secret `PL2CS_READ_TOKEN`（Contents: Read 於兩個 submodule repo）。frontend job 不需要 submodule。
 
 ## 執行
 
@@ -82,7 +117,7 @@ Windows 上 `dotnet run --project src/AlgoTrader.Desktop` 會把同一個伺服�
 
 ## 圖表與策略
 
-側欄選策略會載入該序列與進出場標記。匯入支援 `.txt` / `.el` / `.pine`（或貼上原始碼）。檔名撞到內建 id（例如 `OB.txt` → `ob`）會存成 `ob-import`，`GET /api/strategies/ob` 仍是黃金樣本。只能刪 `Imported` 卡片，內建回 400。
+側欄選策略會載入序列與進出場標記。匯入支援 `.txt` / `.el` / `.pine`（或貼上原始碼）。檔名與內建 id 衝突時會存成 `{id}-import`。只能刪 `Imported` 卡片，內建回 400。
 
 回測資料：
 
@@ -90,7 +125,7 @@ Windows 上 `dotnet run --project src/AlgoTrader.Desktop` 會把同一個伺服�
 - `POST /api/barsources/path`（檔或資料夾）
 - `PUT /api/strategies/{id}/barsource`
 
-`ALGOTRADER_MC_SAMPLES` 或 `BarSources:Directory` 指向 MultiCharts 匯出目錄時，伺服器會列出 `mc-ob`、`mc-tx-sx`、`mc-tx-ekel14`。Demo Hold 自己的圖仍用內建一日五分 K。
+`ALGOTRADER_MC_SAMPLES` 或 `BarSources:Directory` 指向 MultiCharts 匯出目錄時，伺服器會註冊中性 id 的樣本 bundle（`mc-sample-5min`、`mc-sample-14min`、`mc-sample-14-56min` 等）。內建策略圖仍用嵌入的一分 K 日盤。
 
 報表同時給 `closedTradeNet`、`openPositionProfit`、`netIncludingOpen`。空成交顯示 **無交易**。Pine 匯入卡片標 Pine。
 
@@ -116,7 +151,7 @@ MultiCharts 語意（`MaxBarsBack`、`this bar on close`、當日 `HighD` / `Low
 | [docs/fubon-sdk-setup.md](docs/fubon-sdk-setup.md) | 安裝 nupkg、測試登入、環境變數 |
 | [docs/pl2cs.md](docs/pl2cs.md) | PowerLanguage / PL2CS |
 | [docs/pine2py.md](docs/pine2py.md) | Pine 編譯與 IR（tick runner 已接 `pine_live_bridge.py`） |
-| [docs/STATUS.md](docs/STATUS.md) | 已合併與待辦 |
+| [docs/STATUS.md](docs/STATUS.md) | 目前狀態摘要 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 下一件要做的事 |
 
 ## 還沒接上的部分
@@ -124,5 +159,3 @@ MultiCharts 語意（`MaxBarsBack`、`this bar on close`、當日 `HighD` / `Low
 - 真實測試帳登入、成交回報、取消，必須在有 Fubon Neo 2.5.0 nupkg 的機器上驗證。
 - 逐筆 runner 的 `IMarketDataFeed` 仍是樣本重播，尚未改接富邦成交 websocket。
 - Tick runner 與舊的 Phase 3 coordinator 各記一份倉位。
-- `external/PL2CS` pin 在 `8161af8`（[PL2CS #9](https://github.com/KevinC1203/PL2CS/pull/9)）。該 PR 合併後要改 pin 到 `main`。
-- CI 需要 repository secret `PL2CS_READ_TOKEN`。

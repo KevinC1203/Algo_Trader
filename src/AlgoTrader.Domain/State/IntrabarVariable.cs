@@ -4,7 +4,7 @@ namespace AlgoTrader.Domain.State;
 /// PowerLanguage <c>var</c> versus <c>var: intrabarpersist</c>.
 /// A normal variable is restored to its bar-open value before every intrabar update.
 /// An intrabarpersist variable keeps mutations across those updates.
-/// TX_EKel14 stores <c>preMP</c> this way. IOG itself is Phase 1 batch 2;
+/// PowerLanguage <c>intrabarpersist</c> variables are stored this way. IOG fills are Phase 1 batch 2;
 /// the state rule is part of the domain now so both engines share it.
 /// </summary>
 public sealed class IntrabarVariable<T>

@@ -4,7 +4,7 @@ using AlgoTrader.Domain.Trading;
 namespace AlgoTrader.Application.Execution;
 
 /// <summary>
-/// Kevin's defaults: TX futures 40 TWD per side, stock futures 25 TWD per side per lot,
+/// Platform defaults: TX futures 40 TWD per side, stock futures 25 TWD per side per lot,
 /// futures transaction tax 0.00002 of price × point value × lots, charged per fill.
 /// Slippage is in points and is adverse.
 /// </summary>

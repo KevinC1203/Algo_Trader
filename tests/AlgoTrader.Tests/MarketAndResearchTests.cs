@@ -234,7 +234,6 @@ public class MarketAndResearchTests
         Assert.Equal("Tiny", result.GeneratedStrategyName);
         Assert.NotNull(result.CreateStrategy);
         Assert.Contains(result.Diagnostics, line => line.Contains("PowerBridge", StringComparison.Ordinal));
-        Assert.Equal(3, McGoldenStrategyCatalog.All.Count);
     }
 
     [Fact]

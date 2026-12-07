@@ -12,7 +12,7 @@ public sealed record ResearchConfig
 {
     public double InitialCapital { get; init; } = 100_000d;
 
-    /// <summary>Kevin's TX default. Pass <see cref="CostSchedule.None"/> for a frictionless run.</summary>
+    /// <summary>Default TX futures cost schedule. Pass <see cref="CostSchedule.None"/> for a frictionless run.</summary>
     public CostSchedule Costs { get; init; } = CostSchedule.TaiwanIndexFutures;
 
     public bool IntrabarOrderGeneration { get; init; }

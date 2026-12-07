@@ -8,7 +8,7 @@ Quick start for an AI coding agent continuing AlgoTrader. Read this, then [docs/
 
 Windows-first C# trading platform (`net10.0`). Domain models, ports, and engines live here. Fubon (富邦) Neo is the broker adapter. Charts are React + OpenAlgo Charts inside a Windows WebView2 shell. On Linux, `AlgoTrader.Desktop` compiles as a stub.
 
-The checked-out branch for new tick-trading work is `cursor/live-tick-trading` ([PR #13](https://github.com/KevinC1203/Algo_Trader/pull/13)). `origin/main` already contains PRs #2–#12 and is an ancestor of this branch after `01ea9f4`. See [docs/STATUS.md](docs/STATUS.md) before rebasing.
+Default branch is `main`. See [docs/STATUS.md](docs/STATUS.md) for the current snapshot.
 
 ## Layout
 
@@ -97,12 +97,11 @@ Notable fixtures: `TickLiveTests`, `LiveSettingsTests`, `StrategyImportApiTests`
 
 ## Branch and PR workflow
 
-- `origin/main` is the merged history through PR #12 (`b2f834b`, 2026-12-05).
-- Open work is `cursor/live-tick-trading`, PR #13, base `main`. It is 6 commits ahead of `aa39247` and 3 commits behind `main`, and GitHub reports it **CONFLICTING**. Resolve that before adding features. Conflict paths are listed in [docs/STATUS.md](docs/STATUS.md).
+- `origin/main` includes merged live-trading and README work (see `git log origin/main`).
 - Do not revive the older `cursor/phase*` branches. They are ancestors of `main` (or, for `cursor/functional-test-fixes-7563`, the pre-squash commit of the already-merged PR #11).
 - CI secret: repository Actions secret `PL2CS_READ_TOKEN`, a fine-grained PAT with Contents: Read on `KevinC1203/PL2CS` and `KevinC1203/pine2py`. Without it the backend job fails before compile. This is not a code failure.
 - After [PL2CS #9](https://github.com/KevinC1203/PL2CS/pull/9) merges, re-pin `external/PL2CS` to that repo's `main`. Until then the pin is `8161af8` on `cursor/broker-fill-position-f7da`. `external/pine2py` is `6a55a2a`.
 
-## What Kevin still has to do
+## Operator follow-up
 
 Real Fubon Neo 2.5.0 method signatures for tick subscribe and futures place/cancel. The reflection names are guesses. Also the submodule secret, merging PL2CS #9 then re-pinning, and merging #13 after the conflict with `main` is resolved. Details and the next build tasks are in [docs/STATUS.md](docs/STATUS.md) and [docs/ROADMAP.md](docs/ROADMAP.md).

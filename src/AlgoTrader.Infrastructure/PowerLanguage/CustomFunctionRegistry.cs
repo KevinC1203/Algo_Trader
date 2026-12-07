@@ -8,7 +8,7 @@ public sealed class CustomFunctionRegistry : ICustomFunctionRegistry
 
     public CustomFunctionRegistry()
     {
-        // Kevin's TX_SX calls CloseD2(1). The real function is not in the export.
+        // Legacy samples called CloseD2(1). The real function is not in public exports.
         // Until it is supplied, CloseD2 reads the same calendar-day close as CloseD.
         Register("CloseD2", (context, args) => context.CloseD(args.Count == 0 ? 0 : (int)args[0]));
     }

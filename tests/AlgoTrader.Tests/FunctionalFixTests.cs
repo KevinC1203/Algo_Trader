@@ -28,27 +28,30 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
-    public async Task Importing_ob_keeps_a_unique_id_and_lookup_stays_on_the_golden_profile()
+    public async Task Importing_the_built_in_name_keeps_a_unique_id_without_overwriting_the_catalog_entry()
     {
         var catalog = Catalog();
-        var first = await catalog.ImportAsync(new StrategyImportRequest("OB.txt", "buy(\"LE\") next bar at market;"));
-        var second = await catalog.ImportAsync(new StrategyImportRequest("OB.txt", "buy(\"LE\") next bar at market;"));
+        var first = await catalog.ImportAsync(new StrategyImportRequest(
+            BuiltInStrategies.DefaultFileName,
+            "buy(\"Probe\") next bar at market;"));
+        var second = await catalog.ImportAsync(new StrategyImportRequest(
+            BuiltInStrategies.DefaultFileName,
+            "buy(\"Probe\") next bar at market;"));
 
         Assert.True(first.Success);
-        Assert.Equal("ob-import", first.StrategyId);
+        Assert.Equal("ema-trail-cross-import", first.StrategyId);
         Assert.Contains(first.Diagnostics, line => line.Contains("already in the catalog", StringComparison.Ordinal));
-        Assert.Equal("ob-import-2", second.StrategyId);
+        Assert.Equal("ema-trail-cross-import-2", second.StrategyId);
 
         var ids = catalog.List().Select(chart => chart.Id).ToArray();
-        Assert.Equal(1, ids.Count(id => id.Equals("ob", StringComparison.OrdinalIgnoreCase)));
-        Assert.Contains("ob-import", ids);
-        Assert.Contains("ob-import-2", ids);
+        Assert.Equal(1, ids.Count(id => id.Equals(BuiltInStrategies.DefaultId, StringComparison.OrdinalIgnoreCase)));
+        Assert.Contains("ema-trail-cross-import", ids);
+        Assert.Contains("ema-trail-cross-import-2", ids);
 
-        var golden = catalog.Get("ob");
-        Assert.Equal("powerlanguage", golden.Engine);
-        Assert.Equal(1_684_400d, golden.ReportedNetProfit);
-        Assert.Equal("imported", catalog.Get("ob-import").Engine);
-        Assert.Throws<InvalidOperationException>(() => catalog.CreateFactory("ob"));
+        var builtIn = catalog.Get(BuiltInStrategies.DefaultId);
+        Assert.Equal("powerlanguage", builtIn.Engine);
+        Assert.Equal("imported", catalog.Get("ema-trail-cross-import").Engine);
+        Assert.True(catalog.CanRun(builtIn.Id));
         Assert.Throws<KeyNotFoundException>(() => catalog.Get("missing-strategy"));
         var missing = Assert.Throws<KeyNotFoundException>(() => catalog.Inputs("not-a-strategy"));
         Assert.Contains("Unknown strategy", missing.Message, StringComparison.Ordinal);
@@ -68,16 +71,15 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
             await File.WriteAllTextAsync(Path.Combine(directory, "TX~ 14 分鐘.txt"), BarText(new DateTimeOffset(2020, 2, 3, 9, 0, 0, TimeSpan.FromHours(8)), 8, 21_000d));
             await File.WriteAllTextAsync(Path.Combine(directory, "TX~ 56 分鐘.txt"), BarText(new DateTimeOffset(2020, 2, 3, 9, 0, 0, TimeSpan.FromHours(8)), 4, 21_000d, 56));
             var registered = loader.RegisterSamples(bars, directory);
-            Assert.Contains(registered, source => source.Id == "mc-tx-sx" && source.Streams == 1 && source.Bars == 12);
-            var ekel = Assert.Single(registered, source => source.Id == "mc-tx-ekel14");
-            Assert.Equal(2, ekel.Streams);
+            Assert.Contains(registered, source => source.Id == "mc-sample-5min" && source.Streams == 1 && source.Bars == 12);
+            var dual = Assert.Single(registered, source => source.Id == "mc-sample-14-56min");
+            Assert.Equal(2, dual.Streams);
 
             var upload = loader.LoadText(bars, "custom.csv", text, 5, 1, null);
             Assert.StartsWith("upload-", upload.Id, StringComparison.Ordinal);
 
             var catalog = Catalog(bars);
-            var imported = await catalog.ImportAsync(new StrategyImportRequest("OB.txt", "buy(\"LE\") next bar at market;"));
-            Assert.Equal("ob-import", imported.StrategyId);
+            var imported = await catalog.ImportAsync(new StrategyImportRequest("probe.txt", "buy(\"LE\") next bar at market;"));
             bars.Select(imported.StrategyId!, upload.Id);
             var report = catalog.Run(imported.StrategyId!, new BacktestConfig());
             var chart = catalog.Get(imported.StrategyId!);
@@ -85,7 +87,6 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
             Assert.Equal(upload.Bars, chart.Bars.Count);
             Assert.Equal(report.ClosedTradeNet, report.NetProfit);
             Assert.Equal(report.NetIncludingOpen, report.ClosedTradeNet + report.OpenPositionProfit);
-            Assert.DoesNotContain(catalog.List(), item => item.Id.Equals("ob", StringComparison.OrdinalIgnoreCase) && item.Engine == "imported");
         }
         finally
         {
@@ -120,23 +121,15 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
-    public async Task Tx_ekel14_exposes_closed_trade_net_separately_from_the_open_position()
+    public async Task Built_in_strategy_backtests_over_http()
     {
-        var profile = McGoldenStrategyCatalog.Require("tx-ekel14");
-        Assert.Equal(-1_788_200d, profile.FullReportNetProfit);
-        Assert.Equal(2_064_600d, profile.ClosedTradeNetProfit);
-        Assert.Equal(-3_852_800d, profile.OpenPositionProfit);
-        Assert.Equal(profile.FullReportNetProfit, profile.ClosedTradeNetProfit + profile.OpenPositionProfit);
-
         var client = _factory.CreateClient();
-        var body = await client.GetFromJsonAsync<EkelBody>("/api/strategies/tx-ekel14");
+        var body = await client.GetFromJsonAsync<EkelBody>($"/api/strategies/{BuiltInStrategies.DefaultId}");
         Assert.NotNull(body);
-        Assert.Equal(-1_788_200d, body.NetProfit);
-        Assert.Equal(2_064_600d, body.ClosedTradeNet);
-        Assert.Equal(-3_852_800d, body.OpenPositionProfit);
-        Assert.Equal(-1_788_200d, body.NetIncludingOpen);
-        Assert.Contains("Closed-trade net", body.WindowNote, StringComparison.Ordinal);
-        Assert.Contains("trade 61", body.Description, StringComparison.OrdinalIgnoreCase);
+        Assert.True(body.TradeCount > 0);
+
+        var ran = await client.PostAsJsonAsync("/api/backtests", new { strategyId = BuiltInStrategies.DefaultId });
+        Assert.Equal(HttpStatusCode.OK, ran.StatusCode);
     }
 
     [Fact]
@@ -150,9 +143,6 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
 
         var inputs = await client.GetAsync("/api/strategies/no-such-strategy/inputs");
         Assert.Equal(HttpStatusCode.NotFound, inputs.StatusCode);
-
-        var golden = await client.PostAsJsonAsync("/api/backtests", new { strategyId = "ob" });
-        Assert.Equal(HttpStatusCode.Conflict, golden.StatusCode);
     }
 
     [Fact]
@@ -163,12 +153,11 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
         using var import = new MultipartFormDataContent();
         var study = new ByteArrayContent("buy(\"LE\") next bar at market;"u8.ToArray());
         study.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
-        import.Add(study, "file", "OB.txt");
+        import.Add(study, "file", "probe.txt");
         var imported = await client.PostAsync("/api/strategies/import", import);
         var importedBody = await imported.Content.ReadFromJsonAsync<ImportBody>();
         Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
         Assert.NotNull(importedBody);
-        Assert.Equal("ob-import", importedBody.Id);
 
         using var bars = new MultipartFormDataContent();
         var csv = new ByteArrayContent(Encoding.UTF8.GetBytes(BarText(new DateTimeOffset(2019, 3, 4, 9, 0, 0, TimeSpan.FromHours(8)), 10, 19_000d)));
@@ -232,7 +221,7 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
             Assert.Equal(HttpStatusCode.NotFound, missingHub.StatusCode);
             Assert.DoesNotContain(token, await missingHub.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
-            var page = await spa.GetAsync("/strategies/demo-hold");
+            var page = await spa.GetAsync($"/strategies/{BuiltInStrategies.DefaultId}");
             Assert.Equal(HttpStatusCode.OK, page.StatusCode);
             Assert.Contains(token, await page.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
@@ -267,12 +256,7 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(5d, Assert.Single(storeB.ReadAll()).NetProfit);
     }
 
-    private static SampleStrategyCatalog Catalog(IBacktestBarLibrary? bars = null) =>
-        new(
-            TestSupport.Engine(),
-            new SampleMarketLibrary(),
-            [new PowerLanguageStrategyImporter(new PowerLanguageCompiler(new CustomFunctionRegistry()))],
-            bars);
+    private static SampleStrategyCatalog Catalog(IBacktestBarLibrary? bars = null) => TestSupport.SampleCatalog(bars);
 
     private static string BarText(DateTimeOffset start, int count, double price, int minutes = 5)
     {
@@ -287,7 +271,7 @@ public class FunctionalFixTests : IClassFixture<WebApplicationFactory<Program>>
         return string.Join('\n', lines);
     }
 
-    private sealed record EkelBody(double NetProfit, double ClosedTradeNet, double OpenPositionProfit, double NetIncludingOpen, string WindowNote, string Description);
+    private sealed record EkelBody(int TradeCount);
 
     private sealed record ImportBody(string Id);
 

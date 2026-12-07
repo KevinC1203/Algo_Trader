@@ -5,7 +5,7 @@ namespace AlgoTrader.Infrastructure.FubonNeo;
 
 /// <summary>
 /// Locates the Fubon Neo C# assembly without hard-referencing it (CI builds without the nupkg).
-/// Kevin can link via NuGet PackageReference (assembly name FubonNeo), a DLL path in config,
+/// Link via NuGet PackageReference (assembly name FubonNeo), a DLL path in config,
 /// or environment variable ALGOTRADER_FUBON_SDK_DLL.
 /// </summary>
 public static class FubonSdkLoader

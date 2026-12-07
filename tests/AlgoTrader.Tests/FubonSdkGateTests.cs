@@ -151,7 +151,7 @@ public class FubonSdkGateTests
             transport);
 
     private static FubonLoginCredentials TestLogin() =>
-        new(FubonLoginMethod.Password, FubonEnvironment.Test, "A123456789", "C:/certs/test.pfx", "cert", "pw", null);
+        new(FubonLoginMethod.Password, FubonEnvironment.Test, "TEST-PERSONAL-ID", "/path/to/test-cert.pfx", "cert", "pw", null);
 
     private sealed class RecordingTransport : IFubonSdkTransport
     {

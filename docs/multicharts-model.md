@@ -18,15 +18,7 @@ tests/AlgoTrader.Tests         xUnit
 
 Domain does not reference Application. Application does not reference Infrastructure or ASP.NET. The server is the composition root.
 
-## What Kevin's MultiCharts files actually contain
-
-The attached export (not committed; only small windows live under `src/AlgoTrader.Infrastructure/SampleData`) has three studies, their bars, and their performance workbooks.
-
-| Study | Data | Session behavior seen in the code and fills |
-| --- | --- | --- |
-| `OB` | Data1 `TX~` 14 min | `HighD`/`LowD` over 18 days. Next-bar stops named `Lin1`..`Lin6` and `Sin5`..`Sin8`. `SetStopLoss(AvgTrueRange(21) * 3.5 * 200)` sits inside `if time < 1330`, so the stop is not sent on later bars. |
-| `TX_SX` | Data1 `TX~` 5 min | Short stop `S2` between 09:45 and 13:00. Uses `HighD(1)` and `CloseD2(1)` — `CloseD2` is a custom function, not a second series in the header. `SetProfitTarget` is recalculated every bar. Exits are `STP` and `Trail`. |
-| `TX_EKel14` | Data1 `TX~` 14 min, Data2 `TX~` 56 min | `close of data2`, `var: intrabarpersist preMP`, and `buytocover this bar on close`. Fills print in the night session (20:18, 23:48, 02:48). Contract size flips between 1 and 2 from the previous trade; that is sizing, not pyramiding. |
+## MultiCharts bar export shape
 
 Bar files are ASCII:
 
@@ -53,7 +45,7 @@ The trade-list columns, and the names AlgoTrader uses, are:
 | 交易編號 | `TradeRecord.TradeNumber` |
 | 委託單編號 | entry / exit order number |
 | 類型 | `EnterLong`, `ExitLong`, `EnterShort`, `ExitShort` |
-| 訊號 | signal name (`Lin1`, `Stop Loss`, `S2`, `206`, `Cover`, …) |
+| 訊號 | signal name |
 | 日期 + 時間 | `DateTimeOffset` at UTC+8 |
 | 價格 | double |
 | 數量 | contracts |
@@ -63,11 +55,9 @@ The trade-list columns, and the names AlgoTrader uses, are:
 | 累積獲利(%) | running profit / initial capital × 100 |
 | 最大可能獲利 / 虧損 | MFE / MAE |
 
-Checked against the first OB round trip: entry 22924, exit 22638, quantity 1, point value 200 gives −57,200 TWD and −1.2476%. Full-report nets stored on the profiles are OB +1,684,400 (35 trades), TX_SX +484,600 (22 trades), TX_EKel14 −1,788,200 (61 trades). The chart shows one round-trip window, not those full reports. The raw workbooks and multi-megabyte bar files are not in git.
+Large exports may carry open positions at the report end. The strategy API keeps both: `netProfit` / `netIncludingOpen` is the full-report mark, and `closedTradeNet` is closed trades only. `openPositionProfit` is the open mark. A backtest report uses the same split.
 
-TX_EKel14's −1,788,200 includes open trade 61 (−3,852,800). The closed-trade net is +2,064,600 (the figure MC and PL2CS compare). The profile and the strategy API keep both: `netProfit` / `netIncludingOpen` is the full-report mark, and `closedTradeNet` is closed trades only. `openPositionProfit` is the open mark. A backtest report uses the same split: `netProfit` and `closedTradeNet` are the sum of closed trades, and `netIncludingOpen` adds the position still open on the last bar.
-
-Volume in the later full exports exceeds `Int32`, so `Bar.Volume` is a double.
+Volume in full exports may exceed `Int32`, so `Bar.Volume` is a double.
 
 ## Rules baked into the model
 
@@ -82,7 +72,7 @@ Volume in the later full exports exceeds `Int32`, so `Bar.Volume` is a double.
 - `IBarAggregator` synthesizes time, tick, volume, range, Heikin-Ashi, Renko, Kagi, line-break, and point-and-figure bars locally.
 - `IPowerLanguageCompiler` returns a failed compilation that names batch 1 (bar-close, Data2..N, custom functions, arrays, per-bar SL/TP) and batch 2 (IOG, DLLs). It does not parse or run the study.
 
-The bar-close engine is an explicit approximation of IOG-off traditional mode. Phase 1 will regress it against the three trade lists. Where that comparison disagrees, the engine changes and the tests move with it. The three studies are not a hidden oracle in this phase.
+The bar-close engine is an explicit approximation of IOG-off traditional mode. External MultiCharts trade lists are not committed in this repository; regression against private exports stays optional and local.
 
 ## Runtime shape
 
@@ -102,17 +92,7 @@ The desktop project references the server and, on Windows, hosts it in a WinForm
 
 ### PowerLanguage
 
-`AlgoTrader.Infrastructure.PowerLanguage` is a Batch 1 compiler: lexer, parser, and a bar-close evaluator that implements `IStrategy`. It covers the surface used by OB, TX_SX, and TX_EKel14: `cross` / `crosses over` / `crosses below`, `d` `t` `c` `o` `h` `l`, `Average`, population `StdDev`, `Highest` / `Lowest`, `HighD` / `LowD` / `CloseD`, `KeltnerChannel`, `AvgTrueRange`, `ExitsToday`, `IFF`, `OpenPositionProfit`, `EntryPrice`, `PositionProfit`, `MaxList` / `MinList`, `once` / `abort`, arrays, per-bar `SetStopLoss` / `SetProfitTarget`, and market, stop, limit, and `this bar on close` orders. `CloseD2` is registered on `ICustomFunctionRegistry` and currently aliases `CloseD`. IOG fills and DLLs stay in batch 2. PowerBridge is not used.
-
-On the full MultiCharts exports (present locally, not committed), entry matching within one bar and one tick is:
-
-| Study | Engine round trips | MultiCharts entries | Entries matched |
-| --- | ---: | ---: | ---: |
-| TX_SX | 22 | 22 | 22 |
-| OB | 37 | 35 | 34 |
-| TX_EKel14 | 90 | 61 | 39 |
-
-TX_SX matches every published entry. OB is one entry off and has two extra round trips. TX_EKel14 still over-trades: `intrabarpersist` is stored, but IOG fills are not simulated, and the Data2 Keltner path is only the bar-close reading. The regression test locks these floors when `ALGOTRADER_MC_SAMPLES` or `/tmp/mc-samples` is available. CI without that tree still compiles the three studies and runs the language tests.
+`AlgoTrader.Infrastructure.PowerLanguage` is a Batch 1 compiler: lexer, parser, and a bar-close evaluator that implements `IStrategy`. It covers `cross` / `crosses over` / `crosses below`, `d` `t` `c` `o` `h` `l`, `Average`, population `StdDev`, `Highest` / `Lowest`, `HighD` / `LowD` / `CloseD`, `KeltnerChannel`, `AvgTrueRange`, `ExitsToday`, `IFF`, `OpenPositionProfit`, `EntryPrice`, `PositionProfit`, `MaxList` / `MinList`, `once` / `abort`, arrays, per-bar `SetStopLoss` / `SetProfitTarget`, and market, stop, limit, and `this bar on close` orders. `CloseD2` is registered on `ICustomFunctionRegistry` and currently aliases `CloseD`. IOG fills and DLLs stay in batch 2. PowerBridge is not used. Production PowerLanguage backtests use PL2CS (`PowerLanguage:Engine=Pl2cs`).
 
 ### pine2py
 
@@ -126,7 +106,7 @@ Module { format, format_version, version, declaration, inputs, slots, functions,
 
 Nodes carry `"node": "Assign" | "If" | "Const" | "Load" | "Builtin" | "BinOp" | "Call" | ...`. Slots name a storage class (`local`, `global`, `persist`, `series`). Strategy orders are `Call` nodes named `strategy.entry` and `strategy.close`. The adapter currently executes that subset and turns it into `IStrategy`. If the CLI is not installed, import returns that diagnostic and does not pretend to parse Pine itself. Tests feed a fixture IR document and never require the CLI.
 
-## Kevin roadmap data layer
+## Data layer
 
 `AggregateSessionMinutes` builds N-minute bars from end-labeled 1-minute bars. Day (08:45–13:45) and night (15:00–05:00) each start a grid at the session open. A one-minute bar belongs to a session when its end label is inside (open, close]. The night grid does not restart at midnight. Native periods 1/5/10/15/30/60 synthesized from the embedded day-session sample are the cross-check until a live Fubon download can be compared.
 
@@ -142,7 +122,7 @@ Fubon SDK namespaces (`Fubon.SDK`, `Fubon.Sdk`, `FubonNeo.Sdk`, `Fubon.Neo.Sdk`)
 
 ## Phase 4 live strategy runtime
 
-Sample mode accelerates stored one-minute TX bars into synthetic ticks and five-level quote books. The runner reuses `ResearchStrategyContext` with a rolling bar list and calls the same `OnBarClose` / `OnTick` hooks as `EventBacktestEngine`, but routes orders to the live coordinator instead of `SimulatedExecutionVenue`. Kevin still has to wire real websocket callbacks into `FubonLiveMarketStreamGateway`.
+Sample mode accelerates stored one-minute TX bars into synthetic ticks and five-level quote books. The runner reuses `ResearchStrategyContext` with a rolling bar list and calls the same `OnBarClose` / `OnTick` hooks as `EventBacktestEngine`, but routes orders to the live coordinator instead of `SimulatedExecutionVenue`. Real websocket callbacks into `FubonLiveMarketStreamGateway` remain future work.
 
 ## Phase 3 live trading
 

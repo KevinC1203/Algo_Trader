@@ -53,7 +53,7 @@ public class StrategyImportApiTests
         Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
         var missing = await client.GetAsync($"/api/strategies/{id}");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        var builtin = await client.DeleteAsync("/api/strategies/demo-hold");
+        var builtin = await client.DeleteAsync("/api/strategies/ema-trail-cross");
         Assert.Equal(HttpStatusCode.BadRequest, builtin.StatusCode);
     }
 
@@ -88,18 +88,25 @@ public class StrategyImportApiTests
     }
 
     [Fact]
-    public async Task Pine_rsi_strategy_trades_the_one_minute_sample()
+    public async Task Pine_import_trades_the_one_minute_sample()
     {
-        var source = File.ReadAllText(FindRsiStrategy());
+        const string source = """
+            //@version=5
+            strategy("TinyCross", overlay=true)
+            if ta.crossover(close, open)
+                strategy.entry("L", strategy.long)
+            if ta.crossunder(close, open)
+                strategy.close("L")
+            """;
         await using var factory = IsolatedWebApp.Create();
         var client = factory.CreateClient();
         var created = await client.PostAsJsonAsync("/api/strategies/import", new
         {
-            name = "RSI Mean Reversion",
+            name = "Tiny Cross",
             symbol = "TXF",
             timeframe = "1 min",
             language = "pine",
-            fileName = "rsi_strategy.pine",
+            fileName = "tiny_cross.pine",
             source,
         });
         var body = await created.Content.ReadAsStringAsync();
@@ -110,22 +117,5 @@ public class StrategyImportApiTests
         Assert.Equal("1 min", details.GetProperty("timeframe").GetString());
         Assert.True(details.GetProperty("tradeCount").GetInt32() > 0);
         Assert.StartsWith("Pine", details.GetProperty("windowNote").GetString());
-    }
-
-    private static string FindRsiStrategy()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            var path = Path.Combine(dir.FullName, "external", "pine2py", "examples", "rsi_strategy.pine");
-            if (File.Exists(path))
-            {
-                return path;
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new FileNotFoundException("rsi_strategy.pine");
     }
 }

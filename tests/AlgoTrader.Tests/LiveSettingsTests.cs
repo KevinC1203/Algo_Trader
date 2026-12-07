@@ -23,24 +23,24 @@ public class LiveSettingsTests
     {
         await using var factory = IsolatedWebApp.Create();
         var client = factory.CreateClient();
-        var loaded = await client.GetFromJsonAsync<JsonElement>("/api/live/settings/demo-hold");
+        var loaded = await client.GetFromJsonAsync<JsonElement>("/api/live/settings/ema-trail-cross");
         Assert.Equal("paper", loaded.GetProperty("mode").GetString());
         Assert.Equal("sample", loaded.GetProperty("replay").GetString());
 
-        var bad = LiveStrategySettings.Default("demo-hold") with { OrderQuantity = 0 };
-        var rejected = await client.PutAsJsonAsync("/api/live/settings/demo-hold", bad);
+        var bad = LiveStrategySettings.Default("ema-trail-cross") with { OrderQuantity = 0 };
+        var rejected = await client.PutAsJsonAsync("/api/live/settings/ema-trail-cross", bad);
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
 
-        var savedBody = LiveStrategySettings.Default("demo-hold") with { Symbol = "TX", Account = "test-acct", Replay = "none" };
-        var saved = await client.PutAsJsonAsync("/api/live/settings/demo-hold", savedBody);
+        var savedBody = LiveStrategySettings.Default("ema-trail-cross") with { Symbol = "TX", Account = "test-acct", Replay = "none" };
+        var saved = await client.PutAsJsonAsync("/api/live/settings/ema-trail-cross", savedBody);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        var again = await client.GetFromJsonAsync<JsonElement>("/api/live/settings/demo-hold");
+        var again = await client.GetFromJsonAsync<JsonElement>("/api/live/settings/ema-trail-cross");
         Assert.Equal("TX", again.GetProperty("symbol").GetString());
         Assert.Equal("test-acct", again.GetProperty("account").GetString());
 
         var started = await client.PostAsJsonAsync("/api/live/tick/start", new
         {
-            strategyId = "demo-hold",
+            strategyId = "ema-trail-cross",
             symbol = "TX",
             mode = "paper",
             trigger = "tick",
@@ -52,18 +52,18 @@ public class LiveSettingsTests
         var running = await started.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(running.GetProperty("running").GetBoolean());
 
-        var conflict = await client.PutAsJsonAsync("/api/live/settings/demo-hold", savedBody with { OrderQuantity = 2 });
+        var conflict = await client.PutAsJsonAsync("/api/live/settings/ema-trail-cross", savedBody with { OrderQuantity = 2 });
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
         Assert.Contains("停止", await conflict.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         var stopped = await client.PostAsync("/api/live/tick/stop", null);
         Assert.Equal(HttpStatusCode.OK, stopped.StatusCode);
-        var afterStop = await client.PutAsJsonAsync("/api/live/settings/demo-hold", savedBody with { OrderQuantity = 2, MaxPosition = 2, MaxOrderQuantity = 2 });
+        var afterStop = await client.PutAsJsonAsync("/api/live/settings/ema-trail-cross", savedBody with { OrderQuantity = 2, MaxPosition = 2, MaxOrderQuantity = 2 });
         Assert.Equal(HttpStatusCode.OK, afterStop.StatusCode);
 
         var live = await client.PostAsJsonAsync("/api/live/tick/start", new
         {
-            strategyId = "demo-hold",
+            strategyId = "ema-trail-cross",
             symbol = "TX",
             mode = "live",
             trigger = "tick",
@@ -71,7 +71,7 @@ public class LiveSettingsTests
         });
         Assert.Equal(HttpStatusCode.BadRequest, live.StatusCode);
 
-        var readOnly = new HttpRequestMessage(HttpMethod.Put, "/api/live/settings/demo-hold")
+        var readOnly = new HttpRequestMessage(HttpMethod.Put, "/api/live/settings/ema-trail-cross")
         {
             Content = JsonContent.Create(savedBody),
         };

@@ -62,7 +62,7 @@ public sealed class Pl2csHostedStrategy : StrategyBase
 
     /// <summary>
     /// User-specified "Maximum number of bars study will reference".
-    /// TX_EKel14's MultiCharts property is 300; the .el file does not carry it.
+    /// Some workbooks set MaxBarsBack above 50; the .el text alone may not carry it.
     /// </summary>
     internal int? SpecifiedMaxBarsBack { get; set; }
 

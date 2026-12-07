@@ -47,22 +47,22 @@ public sealed class BarSourceLoader
             library,
             directory,
             consumed,
-            "mc-ob",
-            "MC sample · OB · TX 14 min",
+            "mc-sample-14min",
+            "MC sample · TX 14 min",
             [("TX~ 14 min.txt", 14, 1)]));
         added.AddRange(RegisterBundle(
             library,
             directory,
             consumed,
-            "mc-tx-sx",
-            "MC sample · TX_SX · TX 5 min",
+            "mc-sample-5min",
+            "MC sample · TX 5 min",
             [("TX~ 5 分鐘.txt", 5, 1)]));
         added.AddRange(RegisterBundle(
             library,
             directory,
             consumed,
-            "mc-tx-ekel14",
-            "MC sample · TX_EKel14 · TX 14 min + 56 min",
+            "mc-sample-14-56min",
+            "MC sample · TX 14 min + 56 min",
             [("TX~ 14 分鐘.txt", 14, 1), ("TX~ 56 分鐘.txt", 56, 2)]));
 
         foreach (var file in Directory.EnumerateFiles(directory).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
