@@ -136,7 +136,7 @@ sequenceDiagram
 
 There is a second, older live path. `LiveMarketStreamService` plus `LiveStrategyRunner` (Phase 4) and `LiveTradingCoordinator` (Phase 3) still serve `/api/live/stream/*`, `/api/live/runner/*`, `/api/live/arm`, and `/api/live/desired`. `PaperFillSimulator` updates `InMemoryOrderExecutionService` tickets and raises `BrokerExecutionEvent` through `PaperFillBridgeService`. The chart desk starts the tick runner, not this older coordinator. Do not assume the two paths share one position.
 
-`FubonSdkCallGate` is the SDK switch: `LiveTrading:Enabled`, `Environment=Test`, and `FubonNeo:TestWebSocketUrl` must be `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`. `FubonSdkGateway` refuses login, place, cancel, logout, and trade subscribe when the gate is closed. `FubonSdkReflection` then calls the documented 2.5.0 surface (`Login` / `ApikeyLogin`, `FutOpt.PlaceOrder` / `CancelOrder`, `FutureOption.Subscribe(Trades)`, `OnFutoptOrder` / `OnFutoptOrderChanged` / `OnFutoptFilled`). Production `new FubonSDK()` is not used. Cancel needs the `FutOptOrderResult` stored from PlaceOrder. Stop orders never reach the SDK. Amend returns without a call.
+`FubonSdkCallGate` is the SDK switch: `LiveTrading:Enabled` plus `Environment` = `Production` or `Test`. Production uses `FubonSdkActivator` → public parameterless `FubonSDK()` (official default endpoint). Test requires `FubonNeo:TestWebSocketUrl` = `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`. `FubonSdkGateway` refuses login, place, cancel, logout, and trade subscribe when the gate is closed or login environment mismatches config. `FubonSdkReflection` calls the documented 2.5.0 surface. Cancel needs the `FutOptOrderResult` stored from PlaceOrder. Stop orders never reach the SDK. Amend returns without a call.
 
 `FubonReflectionTickFeed` forwards `SubscribeFutureTrades`. `PublishReflected` is still the normalizer tests call. The feed does not open a socket when the SDK is absent, and nothing in DI routes it to `TickLiveRunner` (`IMarketDataFeed` stays `ReplayMarketDataFeed`).
 
@@ -200,7 +200,7 @@ From `src/AlgoTrader.Server/appsettings.json` and the option types:
 | `Telegram` | `Enabled` false, `BotToken`, `ChatId` | HTTP send stays off until enabled and both ids are set |
 | `PowerLanguage` | `Engine` `Pl2cs` | |
 | `Pine2Py` | `Command` default `pine2py` | Not in the committed appsettings file. The options class supplies the default |
-| `LiveTrading` | `Enabled` false, `Environment` `Test`, `EnforceTradingHours` true, `StaleTickSeconds` 30, `Account`, `FlattenOnKill` true, `AuditCapacity` 2000, `AuditPath`, `SettingsPath` | Gate rejects anything other than `Test` |
+| `LiveTrading` | `Enabled` true, `Environment` `Production` (or `Test`), `EnforceTradingHours` true, `StaleTickSeconds` 30, `Account`, `FlattenOnKill` true, `AuditCapacity` 2000, `AuditPath`, `SettingsPath` | Unknown `Environment` values rejected |
 
 ## HTTP endpoints on this branch
 

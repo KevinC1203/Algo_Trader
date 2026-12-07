@@ -1,7 +1,7 @@
 namespace AlgoTrader.Application.Execution;
 
 /// <summary>
-/// Real Fubon SDK calls are allowed only for the official test socket, and only when live trading is explicitly enabled for Test.
+/// Real Fubon SDK calls are allowed when live trading is enabled for Test (official test socket) or Production (SDK default endpoint).
 /// </summary>
 public sealed class FubonSdkCallGate
 {
@@ -24,25 +24,34 @@ public sealed class FubonSdkCallGate
             return false;
         }
 
-        if (!string.Equals(_live.Environment, "Test", StringComparison.OrdinalIgnoreCase))
+        if (!LiveTradingEnvironments.TryParse(_live.Environment, out var environment))
         {
-            reason = "Only the Fubon test environment is enabled. Set LiveTrading:Environment to Test.";
+            reason =
+                $"LiveTrading:Environment must be {LiveTradingEnvironments.Test} or {LiveTradingEnvironments.Production}. Current value is '{_live.Environment}'.";
             return false;
+        }
+
+        if (LiveTradingEnvironments.IsProduction(environment))
+        {
+            reason = "Fubon production SDK calls are allowed (official SDK default endpoint).";
+            return true;
         }
 
         if (string.IsNullOrWhiteSpace(_testWebSocketUrl))
         {
-            reason = "Set FubonNeo:TestWebSocketUrl to wss://neoapitest.fbs.com.tw/TASP/XCPXWS before any SDK call.";
+            reason =
+                $"Fubon test environment requires FubonNeo:TestWebSocketUrl to be {OfficialTestWebSocketUrl} before any SDK call.";
             return false;
         }
 
         if (!IsOfficialTestSocket(_testWebSocketUrl))
         {
-            reason = "FubonNeo:TestWebSocketUrl must be the Fubon test socket wss://neoapitest.fbs.com.tw/TASP/XCPXWS. Production is not called.";
+            reason =
+                $"FubonNeo:TestWebSocketUrl must be the Fubon test socket {OfficialTestWebSocketUrl} when LiveTrading:Environment is {LiveTradingEnvironments.Test}.";
             return false;
         }
 
-        reason = "Fubon test SDK calls are allowed.";
+        reason = $"Fubon test SDK calls are allowed ({OfficialTestWebSocketUrl}).";
         return true;
     }
 

@@ -67,11 +67,11 @@ Paper and replay are the default. Do not place real orders from this process.
 
 Live broker orders require all of these (`LiveTradingGate.AllowBrokerOrders`):
 
-1. `LiveTrading:Enabled` is true (default false).
-2. `LiveTrading:Environment` is exactly `Test`. Any other value, including a production environment, is rejected.
-3. The request sets `confirmLive`, which the UI only sends after the checkbox **我確認這是富邦測試環境委託**.
+1. `LiveTrading:Enabled` is true (default true in `appsettings.json`).
+2. `LiveTrading:Environment` is `Production` (default) or `Test`. Any other value is rejected.
+3. The request sets `confirmLive` (UI checkbox for production or test).
 
-Real Fubon Neo 2.5.0 calls (`Login` / `ApikeyLogin`, `FutOpt.PlaceOrder`, `FutOpt.CancelOrder`, `FutureOption.Subscribe` for `Trades`, and `OnFutoptOrder` / `OnFutoptOrderChanged` / `OnFutoptFilled`) run only when `LiveTrading:Enabled` is true, `LiveTrading:Environment` is `Test`, and `FubonNeo:TestWebSocketUrl` is `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`. The default config leaves that URL empty, so nothing constructs `FubonSDK`. Production `new FubonSDK()` is not used. Amend is not sent. Stop orders are refused before any SDK call. The registered `IMarketDataFeed` is still `ReplayMarketDataFeed`; `FubonReflectionTickFeed` is constructed but is not the feed the tick runner uses.
+`FubonSdkCallGate` allows SDK calls when enabled and the environment is valid. **Production** constructs `FubonSDK` via the public parameterless constructor (official production default). **Test** requires `FubonNeo:TestWebSocketUrl` = `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`. Login credentials must match `LiveTrading:Environment`. Amend is not sent. Stop orders are refused before any SDK call. The registered `IMarketDataFeed` is still `ReplayMarketDataFeed` unless wired otherwise.
 
 Do not commit personal id, password, certificate paths, Telegram bot tokens, or the submodule PAT. Environment variables `FubonNeo__PersonalId`, `FubonNeo__Password`, and `FubonNeo__CertificatePath` are the local-only way to set credentials.
 

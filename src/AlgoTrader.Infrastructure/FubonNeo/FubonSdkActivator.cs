@@ -8,15 +8,24 @@ namespace AlgoTrader.Infrastructure.FubonNeo;
 /// <summary>
 /// Creates <c>FubonSDK</c> instances without a compile-time reference.
 /// FubonNeo 2.5.0 test ctors: <c>FubonSDK(string url)</c> or <c>FubonSDK(ulong pongInterval, long missedCount, string url)</c>.
-/// Production <c>new FubonSDK()</c> is never used.
+/// Production uses <c>new FubonSDK()</c> (official SDK default endpoint; no custom URL).
 /// </summary>
 internal static class FubonSdkActivator
 {
     public static (object? Instance, string? Error) Create(Type sdkType, FubonEnvironment environment, FubonNeoOptions options)
     {
-        if (environment != FubonEnvironment.Test)
+        if (environment == FubonEnvironment.Production)
         {
-            return (null, "FubonSDK is only constructed for the test environment.");
+            if (TryActivate(sdkType, [], out var production))
+            {
+                return (production, null);
+            }
+
+            var available = DescribeConstructors(sdkType);
+            return (null,
+                "Could not construct FubonSDK for the production environment. "
+                + "Expected a public parameterless constructor (official SDK default). "
+                + available);
         }
 
         var url = options.TestWebSocketUrl;
@@ -44,11 +53,11 @@ internal static class FubonSdkActivator
             attempted.Add($"({first}, {second}, \"{url}\")");
         }
 
-        var available = DescribeConstructors(sdkType);
+        var ctorList = DescribeConstructors(sdkType);
         return (null,
             "Could not construct FubonSDK for the test environment. "
             + $"Tried: {string.Join(", ", attempted)}. "
-            + available
+            + ctorList
             + " Configure FubonNeo:TestWebSocketUrl or TestConstructorArg1/2 (ping interval and missed pong count; see ping/pong guide).");
     }
 

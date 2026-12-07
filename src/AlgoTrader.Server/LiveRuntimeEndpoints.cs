@@ -1,9 +1,11 @@
 using AlgoTrader.Application.Abstractions;
 using AlgoTrader.Application.Execution;
+using AlgoTrader.Infrastructure.FubonNeo;
 using AlgoTrader.Infrastructure.Market;
 using AlgoTrader.Infrastructure.SampleData;
 using AlgoTrader.Server.Hubs;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Options;
 
 namespace AlgoTrader.Server;
 
@@ -70,6 +72,20 @@ public static class LiveRuntimeEndpoints
             return Results.Ok(store.Save(settings));
         });
         app.MapGet("/api/live/tick/status", (ITickLiveRunner runner) => Results.Ok(runner.Snapshot));
+        app.MapGet("/api/live/trading-config", (LiveTradingOptions live, IOptions<FubonNeoOptions> fubon) =>
+        {
+            var valid = LiveTradingEnvironments.TryParse(live.Environment, out var environment);
+            return Results.Ok(new
+            {
+                enabled = live.Enabled,
+                environment = valid ? environment : live.Environment,
+                environmentValid = valid,
+                production = valid && LiveTradingEnvironments.IsProduction(environment),
+                fubonMode = fubon.Value.Mode.ToString(),
+                enforceTradingHours = live.EnforceTradingHours,
+                flattenOnKill = live.FlattenOnKill,
+            });
+        });
         app.MapGet("/api/live/audit", (ILiveAuditLog audit, LiveTradingOptions options) =>
             Results.Ok(audit.Recent(options.AuditCapacity > 0 ? options.AuditCapacity : 2000)));
         app.MapPost("/api/live/tick/start", async (TickLiveStartDto body, ITickLiveRunner runner, IHubContext<LiveHub> hub, LiveTradingOptions options) =>

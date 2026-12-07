@@ -49,6 +49,36 @@ input[type="checkbox"] { accent-color: var(--accent); width: auto; }
   text-transform: uppercase;
 }
 
+.live-env-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.env-badge {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+}
+
+.env-badge.test {
+  color: #f5d565;
+  border-color: #8a6d1f;
+  background: rgba(245, 213, 101, 0.12);
+}
+
+.env-badge.production {
+  color: #ffb4a8;
+  border-color: #a83232;
+  background: rgba(255, 80, 60, 0.18);
+}
+
 h1, h2, h3 { margin: 0; font-weight: 600; color: var(--text); }
 h1 { font-size: var(--text-lg); }
 h2, h3 { font-size: 14px; color: var(--muted); }

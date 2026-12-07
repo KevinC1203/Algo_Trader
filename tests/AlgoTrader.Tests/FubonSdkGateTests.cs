@@ -35,7 +35,7 @@ public class FubonSdkGateTests
     }
 
     [Fact]
-    public void Production_url_and_live_environment_do_not_call_the_sdk()
+    public void Invalid_test_url_and_unknown_environment_do_not_call_the_sdk()
     {
         var productionUrl = new RecordingTransport();
         Gateway(true, "Test", "wss://example.invalid/prod", productionUrl).PlaceFuturesOrder(LimitBuy, "1234567");
@@ -45,11 +45,22 @@ public class FubonSdkGateTests
         Gateway(true, "Live", FubonSdkCallGate.OfficialTestWebSocketUrl, liveEnvironment).SubscribeFutureTrades("TXFA4", true);
         Assert.Empty(liveEnvironment.Operations);
 
-        var productionLogin = new RecordingTransport();
-        var gateway = Gateway(true, "Test", FubonSdkCallGate.OfficialTestWebSocketUrl, productionLogin);
+        var mismatchedLogin = new RecordingTransport();
+        var gateway = Gateway(true, "Test", FubonSdkCallGate.OfficialTestWebSocketUrl, mismatchedLogin);
         var outcome = gateway.Login(TestLogin() with { Environment = FubonEnvironment.Production });
         Assert.False(outcome.Success);
-        Assert.Empty(productionLogin.Operations);
+        Assert.Empty(mismatchedLogin.Operations);
+    }
+
+    [Fact]
+    public void Production_environment_routes_without_test_socket()
+    {
+        var transport = new RecordingTransport();
+        var gateway = Gateway(true, "Production", url: null, transport);
+        var login = gateway.Login(TestLogin() with { Environment = FubonEnvironment.Production });
+        Assert.True(login.Success);
+        Assert.Single(transport.Operations);
+        Assert.True(gateway.PlaceFuturesOrder(LimitBuy, "1234567").Success);
     }
 
     [Fact]
@@ -170,7 +181,6 @@ public class FubonSdkGateTests
         public FubonSdkLoginOutcome Login(FubonLoginCredentials credentials)
         {
             Operations.Add("Login");
-            Assert.Equal(FubonEnvironment.Test, credentials.Environment);
             return new FubonSdkLoginOutcome(true, true, "ok", [new FubonTradingAccount("Tester", "1234567", "6460", "futopt")]);
         }
 

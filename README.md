@@ -2,7 +2,7 @@
 
 Windows 優先的台指期量化交易平台。領域模型、策略埠與回測引擎在這個 repo；券商走富邦 Neo 2.5.0；圖表是 React + [OpenAlgo Charts](https://marketcalls.github.io/openalgo-charts/) 2.7.5，包在 Windows WebView2 裡。Linux 上 Desktop 專案會編成 stub，伺服器與測試仍可跑。
 
-預設是紙上模擬。實單與真實 SDK 呼叫預設關閉。
+預設設定指向富邦**正式環境（真單）**：`LiveTrading:Enabled=true`、`LiveTrading:Environment=Production`、`FubonNeo:Mode=Live`。紙上重播仍可在 UI 選「模擬／重播」；真單仍需 UI 確認與帳密／憑證。
 
 ## 現在能做什麼
 
@@ -12,7 +12,7 @@ Windows 優先的台指期量化交易平台。領域模型、策略埠與回測
 - 即時交易設定可對樣本日或 CSV 做逐筆重播。PowerLanguage 走 PL2CS `LiveSession`，Pine 走 `tools/pine_live_bridge.py`。
 - 登入畫面可選 **Continue offline**：圖表與紙上重播不需要富邦帳號。
 
-| | 回測 | 紙上交易 | 富邦測試環境委託 |
+| | 回測 | 紙上交易 | 富邦委託（測試或正式，依伺服器設定） |
 | --- | --- | --- | --- |
 | 原生 C# `IStrategy` | 收盤 bar 引擎 | 紙上倉位 | 閘門全開才送到 `FutOpt.PlaceOrder` |
 | PowerLanguage（PL2CS） | PL2CS 引擎 → `BacktestReport` | 逐筆或收盤 `LiveSession` | 同上。預設關閉 |
@@ -22,14 +22,16 @@ Windows 優先的台指期量化交易平台。領域模型、策略埠與回測
 
 紙上與重播是預設路徑。這個行程不要對實盤下單。
 
-實單與 SDK 必須同時成立：
+富邦 SDK 與委託閘門：
 
-1. `LiveTrading:Enabled` 為 `true`（預設 `false`）
-2. `LiveTrading:Environment` 為 `Test`（其他值一律拒絕，含正式環境）
-3. `FubonNeo:TestWebSocketUrl` 為 `wss://neoapitest.fbs.com.tw/TASP/XCPXWS`（預設空字串，不建立 `FubonSDK`）
-4. UI 勾選 **我確認這是富邦測試環境委託**（請求帶 `confirmLive`）
+1. `LiveTrading:Enabled` 為 `true`（預設 `true`）
+2. `LiveTrading:Environment` 為 **`Production`**（正式，預設）或 **`Test`**（測試；此時還須 `FubonNeo:TestWebSocketUrl=wss://neoapitest.fbs.com.tw/TASP/XCPXWS`）
+3. UI 勾選確認（正式：**我確認要在正式環境送出真實委託**；測試：測試環境文案），請求帶 `confirmLive`
+4. Kill switch、交易時段、stale tick、稽核日誌、風控上限等仍生效
 
-正式環境的 `new FubonSDK()` 不會被使用。停損單在進 SDK 前被拒。改單不送。憑證、密碼、Telegram token 不要 commit；本機用 `FubonNeo__PersonalId`、`FubonNeo__Password`、`FubonNeo__CertificatePath` 等環境變數。
+**Production** 使用 SDK 2.5.0 的**無參數建構式** `new FubonSDK()`（官方正式端點，不需自訂 URL）。**Test** 使用測試 socket 建構式。停損單在進 SDK 前被拒。改單不送。憑證、密碼、Telegram token 不要 commit；本機用登入 UI 或 `FubonNeo__PersonalId`、`FubonNeo__Password`、`FubonNeo__CertificatePath`、`FubonNeo__ApiKey` 等環境變數。
+
+**改回測試環境（建議本機開發）**：`appsettings.Development.json` 或環境變數設 `LiveTrading__Environment=Test`、`FubonNeo__TestWebSocketUrl=wss://neoapitest.fbs.com.tw/TASP/XCPXWS`，並可設 `LiveTrading__Enabled=false` 完全關閉委託。
 
 安裝 SDK 與測試登入步驟見 [docs/fubon-sdk-setup.md](docs/fubon-sdk-setup.md)。逐筆執行細節見 [docs/live-trading.md](docs/live-trading.md)。
 
