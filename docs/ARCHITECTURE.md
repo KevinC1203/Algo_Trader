@@ -195,7 +195,8 @@ From `src/AlgoTrader.Server/appsettings.json` and the option types:
 | `Server` | `StopExistingListenOnStart` | Default true |
 | `Monitoring` | `ForceReadOnly` | Header `X-AlgoTrader-Access: read-only` also forces read-only |
 | `FubonNeo` | `ApiVersion` `2.5.0`, `Mode` `SampleData` or `Live`, `PersonalId`, `Password`, `CertificatePath`, `SdkAssemblyPath`, `TestConstructorArg1` 30, `TestConstructorArg2` 2, `TestWebSocketUrl` | Do not commit secrets. `Mode=Live` without the SDK throws `FubonAdapterUnavailableException` from `FubonSdkCandleSource` |
-| `Frontend` | `DistPath` | Empty uses the dev proxy |
+| `Frontend` | `DistPath` | Optional override; `DisableDistDiscovery` limits lookup to bundled `wwwroot` only |
+| Desktop build | `SkipFrontendBuild` | `true` skips npm; default `false` on Windows, `true` on non-Windows. MSBuild copies Vite `dist` into output/publish `wwwroot` |
 | `Telegram` | `Enabled` false, `BotToken`, `ChatId` | HTTP send stays off until enabled and both ids are set |
 | `PowerLanguage` | `Engine` `Pl2cs` | |
 | `Pine2Py` | `Command` default `pine2py` | Not in the committed appsettings file. The options class supplies the default |

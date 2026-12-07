@@ -113,7 +113,20 @@ cd src/web && npm run dev -- --host 127.0.0.1 --port 5173
 
 登入畫面選 **Continue offline** 後即可看圖與重播。寬度低於 800px 時版面改直向，並送 `X-AlgoTrader-Access: read-only`（隱藏回測）。伺服器強制唯讀：`Monitoring:ForceReadOnly`。
 
-Windows 上 `dotnet run --project src/AlgoTrader.Desktop` 會把同一個伺服器開在 WebView2。要顯示打包後的 UI 請先 `npm run build`。
+**Windows Desktop（WebView2）**
+
+需安裝 **Node.js 22+**（`npm` 在 PATH）。建置 `AlgoTrader.Desktop` 時會自動在 `src/web` 執行 `npm ci`（若缺少 `node_modules`）與 `npm run build`，並把 `dist` 複製到輸出目錄的 `wwwroot`（`ResolveDist` 會讀 `AppContext.BaseDirectory/wwwroot`）。
+
+```powershell
+git submodule update --init -- external/PL2CS external/pine2py
+dotnet run --project src/AlgoTrader.Desktop --urls http://127.0.0.1:5188
+```
+
+發佈：`dotnet publish src/AlgoTrader.Desktop -c Release -r win-x64 --self-contained false`（同樣會打包 UI 到 publish 的 `wwwroot`）。
+
+略過前端建置（CI／無 Node）：`-p:SkipFrontendBuild=true`。若尚未打包 UI，WebView2 會看到說明頁 HTML，而非 JSON。
+
+開發時仍可分開跑：`dotnet run --project src/AlgoTrader.Server` + `cd src/web && npm run dev`（5173 代理到 5188）。
 
 ## 圖表與策略
 

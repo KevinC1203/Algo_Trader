@@ -171,13 +171,9 @@ public static class ServerHost
 
         if (dist is null)
         {
-            app.MapGet("/", () => Results.Ok(new
-            {
-                name = "AlgoTrader",
-                phase = ProductInfo.Phase,
-                version = ProductInfo.Version,
-                ui = "Frontend dist was not found. Run the Vite dev server in src/web or build it and set Frontend:DistPath.",
-            }));
+            app.MapGet("/", () => Results.Content(
+                FrontendFallbackPage.Html(ProductInfo.Phase, ProductInfo.Version),
+                FrontendFallbackPage.MediaType));
         }
 
         // Static files are served above. This fallback must not swallow /api or the SignalR hub:
@@ -224,6 +220,12 @@ public static class ServerHost
 
     private static string? ResolveDist(IConfiguration configuration)
     {
+        if (configuration.GetValue("Frontend:DisableDistDiscovery", false))
+        {
+            var bundled = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+            return File.Exists(Path.Combine(bundled, "index.html")) ? bundled : null;
+        }
+
         var configured = configuration["Frontend:DistPath"];
         if (!string.IsNullOrWhiteSpace(configured) && File.Exists(Path.Combine(configured, "index.html")))
         {

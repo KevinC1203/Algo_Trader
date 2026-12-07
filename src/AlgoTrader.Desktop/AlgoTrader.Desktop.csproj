@@ -27,4 +27,6 @@
     <ProjectReference Include="..\AlgoTrader.Server\AlgoTrader.Server.csproj" />
   </ItemGroup>
 
+  <Import Project="Frontend.Build.targets" />
+
 </Project>
