@@ -52,9 +52,9 @@ public class DomainInvariantTests
     }
 
     [Fact]
-    public void Ob_round_trip_profit_matches_the_multicharts_trade_list()
+    public void Long_round_trip_loss_matches_currency_and_percent_math()
     {
-        // First OB trade: Lin1 22924 -> Stop Loss 22638, 1 contract, point value 200.
+        // Synthetic TX long: entry 22924, exit 22638, 1 lot, point value 200.
         var profit = TradeMath.ProfitCurrency(PositionSide.Long, 22924, 22638, 1, 200);
         var percent = TradeMath.ProfitPercent(profit, 22924, 200, 1);
 

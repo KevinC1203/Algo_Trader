@@ -5,7 +5,7 @@ namespace AlgoTrader.Domain.Pricing;
 /// <summary>
 /// Price and indicator math for AlgoTrader. Every value is double (float64).
 /// float32 is intentionally absent: a float32 ATR stop drifted by one TX point
-/// against Kevin's MultiCharts results, and TX futures tick in whole points.
+/// against MultiCharts-style results, and TX futures tick in whole points.
 /// </summary>
 public static class PriceMath
 {

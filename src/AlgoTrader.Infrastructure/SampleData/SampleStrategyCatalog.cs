@@ -4,7 +4,6 @@ using AlgoTrader.Application.Backtesting;
 using AlgoTrader.Application.Charts;
 using AlgoTrader.Application.Market;
 using AlgoTrader.Application.PowerLanguage;
-using AlgoTrader.Application.Strategies;
 using AlgoTrader.Domain.Backtest;
 using AlgoTrader.Domain.Market;
 using AlgoTrader.Domain.Sessions;
@@ -20,6 +19,8 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
     private readonly IReadOnlyList<IStrategyImporter> _importers;
     private readonly List<StrategyChart> _charts;
     private readonly List<StrategyChart> _imported = [];
+    private readonly Dictionary<string, Func<IReadOnlyDictionary<string, double>, IStrategy>> _builtinFactories = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IReadOnlyList<StrategyParameter>> _builtinInputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Func<IReadOnlyDictionary<string, double>, IStrategy>> _importedFactories = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyList<StrategyParameter>> _importedInputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _pineSources = new(StringComparer.OrdinalIgnoreCase);
@@ -70,40 +71,35 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
 
     public bool CanRun(string id)
     {
-        if (id.Equals("demo-hold", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
         lock (_gate)
         {
-            return !IsBuiltIn(id) && _importedFactories.ContainsKey(id);
+            if (IsAmbiguous(id))
+            {
+                return false;
+            }
+
+            return _builtinFactories.ContainsKey(id) || _importedFactories.ContainsKey(id);
         }
     }
 
     public IReadOnlyList<StrategyParameter> Inputs(string id)
     {
-        if (id.Equals("demo-hold", StringComparison.OrdinalIgnoreCase))
-        {
-            return new DemoHoldStrategy().Parameters;
-        }
-
         lock (_gate)
         {
-            if (IsBuiltIn(id) && _importedFactories.ContainsKey(id))
+            if (IsAmbiguous(id))
             {
                 throw new InvalidOperationException(
                     $"Strategy id '{id}' is ambiguous. It matches a built-in profile and an import.");
             }
 
-            if (_importedInputs.TryGetValue(id, out var inputs) && !IsBuiltIn(id))
+            if (_builtinInputs.TryGetValue(id, out var builtin))
             {
-                return inputs;
+                return builtin;
             }
 
-            if (IsBuiltIn(id))
+            if (_importedInputs.TryGetValue(id, out var imported))
             {
-                throw new InvalidOperationException($"'{id}' is a saved MultiCharts profile and has no runnable inputs.");
+                return imported;
             }
         }
 
@@ -123,32 +119,22 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
 
     public Func<IReadOnlyDictionary<string, double>, IStrategy> CreateFactory(string id)
     {
-        if (id.Equals("demo-hold", StringComparison.OrdinalIgnoreCase))
-        {
-            return values => new DemoHoldStrategy(
-                values.TryGetValue("exitBar", out var exit) ? exit : 12,
-                values.TryGetValue("contracts", out var contracts) ? contracts : 1);
-        }
-
         lock (_gate)
         {
-            var builtIn = IsBuiltIn(id);
-            var imported = _importedFactories.ContainsKey(id);
-            if (builtIn && imported)
+            if (IsAmbiguous(id))
             {
                 throw new InvalidOperationException(
                     $"Strategy id '{id}' is ambiguous. It matches a built-in profile and an import.");
             }
 
-            if (imported)
+            if (_builtinFactories.TryGetValue(id, out var builtin))
             {
-                return _importedFactories[id];
+                return builtin;
             }
 
-            if (builtIn)
+            if (_importedFactories.TryGetValue(id, out var imported))
             {
-                throw new InvalidOperationException(
-                    $"'{id}' is shown from the MultiCharts trade list. Import a .txt, .el, or .pine study to re-run it on a selected bar source.");
+                return imported;
             }
         }
 
@@ -162,9 +148,11 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             return selected;
         }
 
+        StrategyChart? builtin;
         StrategyChart? imported;
         lock (_gate)
         {
+            builtin = _charts.FirstOrDefault(chart => chart.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
             imported = _imported.FirstOrDefault(chart => chart.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
         }
 
@@ -173,7 +161,12 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             return SampleSeries(imported.Timeframe);
         }
 
-        return DemoData();
+        if (builtin is not null)
+        {
+            return SampleSeries(builtin.Timeframe);
+        }
+
+        throw new KeyNotFoundException($"Unknown strategy '{id}'.");
     }
 
     public BacktestReport RerunNative(string id) => Run(id, new BacktestConfig());
@@ -280,62 +273,51 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
 
     private IReadOnlyList<StrategyChart> Build()
     {
-        var demoReport = RunDemo();
-        var demoBars = _library.File("tx-5min-20241029.csv");
-        var charts = new List<StrategyChart>
-        {
-            new(
-                "demo-hold",
-                DemoHoldStrategy.StrategyName,
-                SampleMarketLibrary.Symbol,
-                "5 min",
-                "native",
-                "Backtest",
-                new DemoHoldStrategy().Description,
-                demoReport.NetProfit,
-                demoReport.TradeCount,
-                "Native engine on the 2024-10-29 TX day session.",
-                demoBars,
-                demoReport.Signals,
-                demoReport.Trades,
-                demoReport.WinRate,
-                demoReport.MaxDrawdown,
-                demoReport.ClosedTradeNet,
-                demoReport.OpenPositionProfit),
-        };
-
-        charts.Add(McChart("ob", "tx-14min-20241104-1114.csv"));
-        charts.Add(McChart("tx-sx", "tx-5min-20241111.csv"));
-        charts.Add(McChart("tx-ekel14", "tx-14min-20260109-0112.csv"));
-        return charts;
+        var chart = CompileBuiltInDefault();
+        return [chart];
     }
 
-    private StrategyChart McChart(string id, string file)
+    private StrategyChart CompileBuiltInDefault()
     {
-        var profile = McGoldenStrategyCatalog.Require(id);
-        var closed = profile.ClosedTradeNetProfit ?? profile.FullReportNetProfit;
-        var open = profile.OpenPositionProfit ?? 0d;
-        var window = open != 0d || closed != profile.FullReportNetProfit
-            ? "Chart window is one round-trip from the MultiCharts trade list. "
-                + $"Full-report net {Money(profile.FullReportNetProfit)} includes the open position ({Money(open)}). "
-                + $"Closed-trade net is {Money(closed)}. MC and PL2CS compare the closed-trade net."
-            : "Chart window is one round-trip from the MultiCharts trade list. Net profit is the full report, not this window.";
+        var importer = _importers.FirstOrDefault(candidate => candidate.CanImport(BuiltInStrategies.DefaultFileName))
+            ?? throw new InvalidOperationException("PowerLanguage importer is required for the built-in strategy.");
+        var source = BuiltInStrategies.LoadSource();
+        var compiled = importer.ImportAsync(new StrategyImportRequest(BuiltInStrategies.DefaultFileName, source))
+            .GetAwaiter()
+            .GetResult();
+        if (!compiled.Success || compiled.CreateStrategy is null || compiled.StrategyId is null)
+        {
+            throw new InvalidOperationException(
+                "Built-in PowerLanguage strategy failed to compile: " + string.Join("; ", compiled.Diagnostics));
+        }
+
+        var id = BuiltInStrategies.DefaultId;
+        var factory = compiled.CreateWithInputs ?? (_ => compiled.CreateStrategy());
+        var inputs = factory(new Dictionary<string, double>()).Parameters;
+        _builtinFactories[id] = factory;
+        _builtinInputs[id] = inputs;
+
+        var series = SampleSeries("1 min");
+        var report = _engine.Run(factory(new Dictionary<string, double>()), series, new BacktestConfig());
+        var name = compiled.Name ?? "EMA Cross + ATR Trail";
         return new StrategyChart(
-            profile.Id,
-            profile.Name,
-            profile.Symbol,
-            profile.Compression,
+            id,
+            name,
+            SampleMarketLibrary.Symbol,
+            series.Primary.Timeframe.Label,
             "powerlanguage",
-            "Golden fixture",
-            profile.Notes,
-            profile.FullReportNetProfit,
-            profile.FullReportTrades,
-            window,
-            _library.File(file),
-            _library.MarkersFor(profile.Name),
-            Pair(_library.TradeLegs.Where(leg => leg.Strategy.Equals(profile.Name, StringComparison.OrdinalIgnoreCase)).ToArray()),
-            ClosedTradeNet: closed,
-            OpenPositionProfit: open);
+            "Built-in",
+            "內建 EMA 交叉進場與 ATR 追蹤停損。回測使用 TX 日盤一分 K 樣本（2024-10-29）。",
+            report.NetProfit,
+            report.TradeCount,
+            "PowerLanguage study backtested on the bundled one-minute TX day session. " + ReportWindowNote(series, report),
+            series.Primary.Bars,
+            report.Signals,
+            report.Trades,
+            report.WinRate,
+            report.MaxDrawdown,
+            report.ClosedTradeNet,
+            report.OpenPositionProfit);
     }
 
     private StrategyChart RunImported(
@@ -419,17 +401,11 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
         return (aggregated.Count > 0 ? aggregated : oneMinute, aggregated.Count > 0 ? minutes : 1);
     }
 
-    private MultiDataSeries DemoData()
-    {
-        var bars = _library.File("tx-5min-20241029.csv");
-        return new MultiDataSeries(
-        [
-            new DataStream(1, Instrument.TaiwanIndexFutures, Timeframe.Minutes(5), bars, MaxBarsBack: 1),
-        ]);
-    }
-
     private bool IsBuiltIn(string id) =>
         _charts.Any(chart => chart.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsAmbiguous(string id) =>
+        IsBuiltIn(id) && _importedFactories.ContainsKey(id);
 
     private string AllocateId(string requested)
     {
@@ -488,7 +464,9 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
             ReportedTradeCount = report.TradeCount,
             WindowNote = chart.WindowNote.StartsWith("Pine", StringComparison.Ordinal)
                 ? "Pine study backtested on the sample session. " + ReportWindowNote(series, report)
-                : ReportWindowNote(series, report),
+                : chart.WindowNote.StartsWith("PowerLanguage", StringComparison.Ordinal)
+                    ? "PowerLanguage study backtested on the bundled one-minute TX day session. " + ReportWindowNote(series, report)
+                    : ReportWindowNote(series, report),
             Markers = report.Signals,
             Trades = report.Trades,
             WinRate = report.WinRate,
@@ -512,37 +490,4 @@ public sealed class SampleStrategyCatalog : IStrategyCatalog
     }
 
     private static string Money(double value) => value.ToString("N0", CultureInfo.InvariantCulture);
-
-    private BacktestReport RunDemo() => _engine.Run(new DemoHoldStrategy(), DemoData(), new BacktestConfig());
-
-    private static IReadOnlyList<TradeRecord> Pair(IReadOnlyList<McTradeLeg> legs)
-    {
-        var trades = new List<TradeRecord>();
-        for (var i = 0; i + 1 < legs.Count; i += 2)
-        {
-            var entry = legs[i];
-            var exit = legs[i + 1];
-            var side = entry.Action.Contains("Short", StringComparison.Ordinal) ? PositionSide.Short : PositionSide.Long;
-            var profit = entry.Profit ?? 0d;
-            trades.Add(new TradeRecord(
-                entry.TradeNumber,
-                entry.OrderNumber,
-                exit.OrderNumber,
-                side,
-                entry.Signal,
-                exit.Signal,
-                entry.Time,
-                exit.Time,
-                entry.Price,
-                exit.Price,
-                entry.Quantity,
-                profit,
-                0,
-                profit,
-                0,
-                0));
-        }
-
-        return trades;
-    }
 }

@@ -31,6 +31,7 @@
   <ItemGroup>
     <EmbeddedResource Include="SampleData\*.csv" />
     <EmbeddedResource Include="SampleData\*.json" />
+    <EmbeddedResource Include="SampleData\*.el" />
   </ItemGroup>
 
   <ItemGroup>

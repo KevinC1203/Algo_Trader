@@ -158,7 +158,7 @@ public interface IFubonIntradaySource
 public sealed class FubonAdapterUnavailableException : InvalidOperationException
 {
     public FubonAdapterUnavailableException()
-        : base("Fubon SDK is not linked. This call stays inside the adapter until Kevin verifies the live session.")
+        : base("Fubon SDK is not linked. This call stays inside the adapter until a live test session is verified.")
     {
     }
 }

@@ -295,12 +295,12 @@ public class Phase1DataTests : IClassFixture<WebApplicationFactory<Program>>
         var session = new FubonNeoSession(new InMemorySecretStore(), new FubonSdkGateway());
         Assert.Equal(FubonLinkState.LoggedOut, session.Status.State);
         await Assert.ThrowsAsync<ArgumentException>(() => session.LoginAsync(
-            new FubonLoginCredentials(FubonLoginMethod.Password, FubonEnvironment.Test, "A123456789", "cert.p12", "cert-pass", "", null),
+            new FubonLoginCredentials(FubonLoginMethod.Password, FubonEnvironment.Test, "TEST-PERSONAL-ID", "cert.p12", "cert-pass", "", null),
             remember: false,
             useRememberedSecrets: false));
 
         var unlinked = await session.LoginAsync(
-            new FubonLoginCredentials(FubonLoginMethod.Password, FubonEnvironment.Test, "A123456789", "cert.p12", "cert-pass", "secret", null),
+            new FubonLoginCredentials(FubonLoginMethod.Password, FubonEnvironment.Test, "TEST-PERSONAL-ID", "cert.p12", "cert-pass", "secret", null),
             remember: false,
             useRememberedSecrets: false);
         Assert.Equal(FubonLinkState.Error, unlinked.State);

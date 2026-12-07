@@ -37,7 +37,7 @@ The backtest CLI's profit is pine2py's `net_pnl`. That command has no point-valu
 
 ## Setup
 
-From `C:\Users\Kevin\Algo_Trader`, after the branch is checked out:
+From your clone root, after the branch is checked out:
 
 ```bat
 git submodule update --init external/PL2CS external/pine2py

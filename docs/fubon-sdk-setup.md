@@ -102,7 +102,7 @@ curl -s http://127.0.0.1:5188/api/market/smoke | jq .sdkLinked
      -d '{
        "method": "ApiKey",
        "environment": "Test",
-       "account": "身分證字號",
+       "account": "<personal-id>",
        "apiKey": "YOUR_KEY",
        "certificatePath": "C:/path/cert.pfx",
        "certificatePassword": "CERT_PASS",

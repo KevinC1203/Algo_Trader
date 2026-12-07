@@ -50,23 +50,20 @@ public class TickLiveTests
     public async Task Kill_switch_stops_the_runner_and_live_orders_stay_off_without_confirmation()
     {
         var runner = Runner();
-        var blocked = await runner.StartAsync(new TickLiveStart("demo-hold", "TX", TickRunMode.Live, TickTrigger.Tick, false, null, null));
+        var blocked = await runner.StartAsync(new TickLiveStart("ema-trail-cross", "TX", TickRunMode.Live, TickTrigger.Tick, false, null, null));
         Assert.False(blocked.Running);
         Assert.Contains("Enabled", blocked.Detail, StringComparison.OrdinalIgnoreCase);
         var confirmed = Options.Create(new LiveTradingOptions { Enabled = true, Environment = "Test" });
         var open = new TickLiveRunner(
             new ReplayMarketDataFeed(),
-            new AlgoTrader.Infrastructure.SampleData.SampleStrategyCatalog(
-                new AlgoTrader.Application.Backtesting.BacktestEngine(new AlgoTrader.Application.Market.MultiDataSynchronizer()),
-                new AlgoTrader.Infrastructure.SampleData.SampleMarketLibrary(),
-                []),
+            TestSupport.SampleCatalog(),
             new Pl2csPowerLanguageCompiler(),
             new PreTradeRiskGuard(),
             new LiveTradingGate(confirmed.Value),
             new LiveAuditLog(),
             new FubonVenue(new RecordingGateway(), new LiveTradingGate(confirmed.Value), new LiveAuditLog()),
             confirmed);
-        var needsConfirm = await open.StartAsync(new TickLiveStart("demo-hold", "TX", TickRunMode.Live, TickTrigger.Tick, false, null, null));
+        var needsConfirm = await open.StartAsync(new TickLiveStart("ema-trail-cross", "TX", TickRunMode.Live, TickTrigger.Tick, false, null, null));
         Assert.False(needsConfirm.Running);
         Assert.Contains("confirmation", needsConfirm.Detail, StringComparison.OrdinalIgnoreCase);
 
@@ -161,7 +158,7 @@ public class TickLiveTests
     }
 
     [Fact]
-    public void Sample_day_swings_through_rsi_extremes()
+    public void Sample_day_has_wide_enough_swings_for_indicator_tests()
     {
         var closes = SampleMarketLibrary.BuildTaiwanIndexOneMinute(new DateOnly(2024, 10, 29)).Select(bar => bar.Close).ToArray();
         var rsi = WilderRsi(closes, 14);
@@ -249,10 +246,7 @@ public class TickLiveTests
         var options = Options.Create(new LiveTradingOptions { Enabled = false, Environment = "Test", EnforceTradingHours = true });
         var watched = new TickLiveRunner(
             new ReplayMarketDataFeed(),
-            new AlgoTrader.Infrastructure.SampleData.SampleStrategyCatalog(
-                new AlgoTrader.Application.Backtesting.BacktestEngine(new AlgoTrader.Application.Market.MultiDataSynchronizer()),
-                new AlgoTrader.Infrastructure.SampleData.SampleMarketLibrary(),
-                []),
+            TestSupport.SampleCatalog(),
             new Pl2csPowerLanguageCompiler(),
             new PreTradeRiskGuard(),
             new LiveTradingGate(options.Value),
@@ -409,10 +403,7 @@ public class TickLiveTests
         var options = Options.Create(new LiveTradingOptions { Enabled = false, Environment = "Test", EnforceTradingHours = true });
         var runner = new TickLiveRunner(
             new ReplayMarketDataFeed(),
-            new AlgoTrader.Infrastructure.SampleData.SampleStrategyCatalog(
-                new AlgoTrader.Application.Backtesting.BacktestEngine(new AlgoTrader.Application.Market.MultiDataSynchronizer()),
-                new AlgoTrader.Infrastructure.SampleData.SampleMarketLibrary(),
-                []),
+            TestSupport.SampleCatalog(),
             new Pl2csPowerLanguageCompiler(),
             new PreTradeRiskGuard(),
             new LiveTradingGate(options.Value),
@@ -434,16 +425,21 @@ public class TickLiveTests
     }
 
     [Fact]
-    public async Task Pine_rsi_strategy_places_paper_orders_after_default_warmup()
+    public async Task Pine_inline_strategy_places_paper_orders_after_default_warmup()
     {
-        var source = await File.ReadAllTextAsync(FindRsiStrategy());
+        const string source = """
+            //@version=5
+            strategy("TinyCross", overlay=true)
+            if ta.crossover(close, open)
+                strategy.entry("L", strategy.long)
+            """;
         var sample = SampleTickReplay.TaiwanIndexDay("TX");
         Assert.Equal(60, sample.Warmup.Count);
         var runner = Runner();
         try
         {
             var snapshot = await runner.StartAsync(new TickLiveStart(
-                "rsi-strategy",
+                "tiny-cross",
                 "TX",
                 TickRunMode.Paper,
                 TickTrigger.Tick,
@@ -509,10 +505,7 @@ public class TickLiveTests
         Environment.SetEnvironmentVariable("ALGOTRADER_PINE_BRIDGE", script);
         try
         {
-            var catalog = new SampleStrategyCatalog(
-                new AlgoTrader.Application.Backtesting.BacktestEngine(new AlgoTrader.Application.Market.MultiDataSynchronizer()),
-                new SampleMarketLibrary(),
-                []);
+            var catalog = TestSupport.SampleCatalog();
             catalog.RememberPineSource("rsi-mean", "//@version=6\nrsi up\n");
             var options = Options.Create(new LiveTradingOptions { Enabled = false, Environment = "Test", EnforceTradingHours = true });
             var runner = new TickLiveRunner(
@@ -584,32 +577,12 @@ public class TickLiveTests
         return values;
     }
 
-    private static string FindRsiStrategy()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            var path = Path.Combine(dir.FullName, "external", "pine2py", "examples", "rsi_strategy.pine");
-            if (File.Exists(path))
-            {
-                return path;
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new FileNotFoundException("rsi_strategy.pine");
-    }
-
     private static TickLiveRunner Runner()
     {
         var options = Options.Create(new LiveTradingOptions { Enabled = false, Environment = "Test", EnforceTradingHours = true });
         return new TickLiveRunner(
             new ReplayMarketDataFeed(),
-            new AlgoTrader.Infrastructure.SampleData.SampleStrategyCatalog(
-                new AlgoTrader.Application.Backtesting.BacktestEngine(new AlgoTrader.Application.Market.MultiDataSynchronizer()),
-                new AlgoTrader.Infrastructure.SampleData.SampleMarketLibrary(),
-                []),
+            TestSupport.SampleCatalog(),
             new Pl2csPowerLanguageCompiler(),
             new PreTradeRiskGuard(),
             new LiveTradingGate(options.Value),

@@ -69,7 +69,7 @@ The C# bridge does not load that JSON file. It speaks a small JSON-lines dialect
 
 `SampleStrategyCatalog` holds built-in charts and imported studies.
 
-Built-ins: `demo-hold` (native, 5-minute sample file), and golden MultiCharts windows `ob`, `tx-sx`, `tx-ekel14` (engine `powerlanguage`, status `Golden fixture`). Those windows are embedded slices, not the full workbooks.
+Built-in: `ema-trail-cross` only (`powerlanguage`, status `Built-in`). Embedded `ema-trail-cross.el` compiles through PL2CS at catalog startup; default backtest uses the bundled one-minute TX day. Additional OHLC CSV windows remain under `SampleMarketLibrary` for bar sources, not as strategy cards.
 
 Imported studies (`RunImported`):
 
@@ -78,7 +78,7 @@ Imported studies (`RunImported`):
 3. `IBacktestEngine.Run` on that `MultiDataSeries` (`Instrument.TaiwanIndexFutures`, symbol `TX~`, point value 200, tick size 1).
 4. The chart record stores the requested symbol. A blank symbol becomes `SampleMarketLibrary.Symbol` (`TX~`). The import dialog sends `TXF` by default. The timeframe label is `"{minutes} min"`.
 
-`BacktestReport` carries trades, signals, equity, net profit, win count, and max drawdown. `Pine2PyHostedStrategy.TryRun` writes bars CSV (`time,open,high,low,close,volume`), runs `pine2py backtest --format flat`, and maps closed-trade rows. An open trade that pine2py does not write to the trades CSV does not increment `TradeCount`. The bundled `rsi_strategy.pine` closes trades on the widened sample (slopes `[16, -18, 14, -16, 12, -14]`).
+`BacktestReport` carries trades, signals, equity, net profit, win count, and max drawdown. `Pine2PyHostedStrategy.TryRun` writes bars CSV (`time,open,high,low,close,volume`), runs `pine2py backtest --format flat`, and maps closed-trade rows. An open trade that pine2py does not write to the trades CSV does not increment `TradeCount`.
 
 Research (`StudyOptimizer`, `ResearchOptimizer`, `EventBacktestEngine`) is the Phase 2 path: bar close, tick, timer, and fill. `OrderIntentReconciler` cancels an order that is not sent again and amends a repeated order whose price or size changed. Walk-forward and portfolio reports are described in the Phase 2 section of the previous agent notes; the types are still in `AlgoTrader.Application`.
 

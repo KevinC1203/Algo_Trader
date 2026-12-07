@@ -4,7 +4,7 @@ namespace AlgoTrader.Domain.Market;
 
 /// <summary>
 /// One OHLCV bar. <see cref="Timestamp"/> is the bar's time label.
-/// MultiCharts ASCII exports used by Kevin label bars by their end time
+/// MultiCharts ASCII exports label bars by their end time
 /// (a 08:45–08:50 TX bar is stamped 08:50). Volume is double because later
 /// TX exports exceed Int32 and can represent turnover as well as contracts.
 /// </summary>

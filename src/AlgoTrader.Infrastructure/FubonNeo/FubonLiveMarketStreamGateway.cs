@@ -2,7 +2,7 @@ using AlgoTrader.Application.Abstractions;
 
 namespace AlgoTrader.Infrastructure.FubonNeo;
 
-/// <summary>Reflection stub for Fubon realtime subscribe. Kevin verifies method names on test login.</summary>
+/// <summary>Reflection stub for Fubon realtime subscribe. Method names are confirmed on a test login.</summary>
 public sealed class FubonLiveMarketStreamGateway : IFubonMarketStreamClient
 {
     private readonly IFubonSdkClient _sdk;

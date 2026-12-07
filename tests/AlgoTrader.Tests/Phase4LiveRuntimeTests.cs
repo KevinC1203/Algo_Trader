@@ -61,7 +61,7 @@ public class Phase4LiveRuntimeTests
     {
         var harness = CreateRunnerHarness();
         await harness.Stream.StartAsync(new LiveStreamRequest("TX~", true));
-        await harness.Runner.StartAsync(new LiveRunnerStartRequest("demo-hold", "TX~", false, null));
+        await harness.Runner.StartAsync(new LiveRunnerStartRequest("ema-trail-cross", "TX~", false, null));
         var deadline = DateTime.UtcNow.AddSeconds(15);
         var snapshot = harness.Runner.Snapshot;
         while (snapshot.BarsEvaluated == 0 && snapshot.TicksEvaluated == 0 && DateTime.UtcNow < deadline)
@@ -107,7 +107,7 @@ public class Phase4LiveRuntimeTests
         var gateway = new FubonTradingGateway(new FubonSdkGateway());
         var router = new LiveOrderRouter(broker, risk, gateway, notify);
         var trading = new LiveTradingCoordinator(router, risk, new PositionSynchronizer(), gateway, session, notify);
-        var catalog = new SampleStrategyCatalog(new BacktestEngine(new MultiDataSynchronizer()), library, []);
+        var catalog = TestSupport.SampleCatalog();
         var runner = new LiveStrategyRunner(stream, trading, catalog, ticks);
         return new RunnerTestHarness(stream, runner);
     }

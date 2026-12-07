@@ -25,8 +25,7 @@ public sealed record SessionWindow(TimeOnly Start, TimeOnly End, bool CrossesMid
 
 /// <summary>
 /// Day plus optional night session. The default matches TAIFEX index futures:
-/// day 08:45–13:45 and night 15:00–05:00, taken from Kevin's bar files and the
-/// TX_EKel14 fills that print in the night session (20:18, 23:48, 02:48).
+/// day 08:45–13:45 and night 15:00–05:00, aligned with TAIFEX index-futures session conventions.
 /// </summary>
 public sealed record TradingSession(SessionWindow Day, SessionWindow? Night)
 {

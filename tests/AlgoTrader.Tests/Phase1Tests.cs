@@ -14,23 +14,6 @@ namespace AlgoTrader.Tests;
 
 public class Phase1Tests
 {
-    private static string StrategySource(string name) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Fixtures", "PowerLanguage", name));
-
-    [Theory]
-    [InlineData("OB.txt", "OB")]
-    [InlineData("TX_SX.txt", "TX_SX")]
-    [InlineData("TX_EKel14.txt", "TX_EKel14")]
-    public async Task Kevin_studies_compile_to_IStrategy(string file, string name)
-    {
-        var compiler = new PowerLanguageCompiler(new CustomFunctionRegistry());
-        var result = await compiler.CompileAsync(new PowerLanguageSource(name, StrategySource(file), file));
-        Assert.True(result.Success, string.Join("; ", result.Diagnostics));
-        Assert.NotNull(result.CreateStrategy);
-        var strategy = result.CreateStrategy!();
-        Assert.Equal(name, strategy.Name);
-    }
-
     [Fact]
     public async Task Cross_and_per_bar_stop_match_the_engine_rules()
     {
@@ -93,18 +76,6 @@ public class Phase1Tests
         ]);
         var report = new BacktestEngine(new MultiDataSynchronizer()).Run(compiled.CreateStrategy!(), data, new BacktestConfig());
         Assert.NotEmpty(report.Orders);
-    }
-
-    [Fact]
-    public async Task Ob_runs_on_the_sample_window_and_keeps_tick_aligned_fills()
-    {
-        var bars = MultiChartsBarParser.Parse(File.ReadAllText(Path.Combine(FindRepo(), "src", "AlgoTrader.Infrastructure", "SampleData", "tx-14min-20241104-1114.csv")));
-        var compiled = await new PowerLanguageCompiler(new CustomFunctionRegistry())
-            .CompileAsync(new PowerLanguageSource("OB", StrategySource("OB.txt"), "OB.txt"));
-        Assert.True(compiled.Success, string.Join("; ", compiled.Diagnostics));
-        var data = new MultiDataSeries([new DataStream(1, Instrument.TaiwanIndexFutures, Timeframe.Minutes(14), bars, 1)]);
-        var report = new BacktestEngine(new MultiDataSynchronizer()).Run(compiled.CreateStrategy!(), data, new BacktestConfig());
-        Assert.All(report.Fills, fill => Assert.Equal(fill.Price, Instrument.TaiwanIndexFutures.RoundToTick(fill.Price)));
     }
 
     [Fact]
@@ -221,122 +192,4 @@ public class Phase1Tests
         Assert.Equal(100d, Assert.Single(report.Fills).Price);
     }
 
-    [Fact]
-    public void Tx_sx_source_contains_the_short_entry_order()
-    {
-        var program = new PowerLanguageParser(PowerLanguageLexer.Tokenize(StrategySource("TX_SX.txt"))).Parse();
-        Assert.True(ContainsShortEntry(program.Statements));
-
-        static bool ContainsShortEntry(IEnumerable<ElStmt> statements)
-        {
-            foreach (var statement in statements)
-            {
-                if (statement is OrderStmt order && order.Signal == "S2")
-                {
-                    return true;
-                }
-
-                var nested = statement switch
-                {
-                    BlockStmt block => block.Body,
-                    IfStmt ifStmt => ifStmt.Otherwise is null ? new[] { ifStmt.Then } : new[] { ifStmt.Then, ifStmt.Otherwise },
-                    ForStmt loop => new[] { loop.Body },
-                    OnceStmt once => new[] { once.Body },
-                    _ => Array.Empty<ElStmt>(),
-                };
-                if (ContainsShortEntry(nested))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
-
-    [Fact]
-    public async Task Full_history_overlap_with_multicharts_trade_list_when_samples_are_present()
-    {
-        var root = Environment.GetEnvironmentVariable("ALGOTRADER_MC_SAMPLES");
-        if (string.IsNullOrWhiteSpace(root))
-        {
-            root = "/tmp/mc-samples";
-        }
-
-        if (!Directory.Exists(root))
-        {
-            return;
-        }
-
-        var trades = System.Text.Json.JsonSerializer.Deserialize<List<McLeg>>(
-            File.ReadAllText(Path.Combine(FindRepo(), "tests", "AlgoTrader.Tests", "Fixtures", "PowerLanguage", "mc-trades.json")),
-            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        var compiler = new PowerLanguageCompiler(new CustomFunctionRegistry());
-        var engine = new BacktestEngine(new MultiDataSynchronizer());
-        var lines = new List<string>();
-        foreach (var (name, file, barsFile, minutes) in new[]
-        {
-            ("OB", "OB.txt", "TX~ 14 min.txt", 14),
-            ("TX_SX", "TX_SX.txt", "TX~ 5 分鐘.txt", 5),
-            ("TX_EKel14", "TX_EKel14.txt", "TX~ 14 分鐘.txt", 14),
-        })
-        {
-            var bars = MultiChartsBarParser.Parse(File.ReadAllText(Path.Combine(root, barsFile)));
-            var compiled = await compiler.CompileAsync(new PowerLanguageSource(name, File.ReadAllText(Path.Combine(root, file)), file));
-            Assert.True(compiled.Success, string.Join("; ", compiled.Diagnostics));
-            var streams = new List<DataStream>
-            {
-                new(1, Instrument.TaiwanIndexFutures, Timeframe.Minutes(minutes), bars),
-            };
-            if (name == "TX_EKel14")
-            {
-                var data2 = MultiChartsBarParser.Parse(File.ReadAllText(Path.Combine(root, "TX~ 56 分鐘.txt")));
-                streams.Add(new DataStream(2, Instrument.TaiwanIndexFutures, Timeframe.Minutes(56), data2));
-            }
-
-            var report = engine.Run(compiled.CreateStrategy!(), new MultiDataSeries(streams), new BacktestConfig());
-            var golden = trades.Where(leg => leg.Strategy == name && leg.Action.StartsWith("Enter", StringComparison.Ordinal)).ToList();
-            var matched = golden.Count(leg => report.Trades.Any(trade =>
-                trade.EntrySignal == leg.Signal &&
-                Math.Abs((trade.EntryTime - leg.Stamp()).TotalMinutes) <= minutes &&
-                Math.Abs(trade.EntryPrice - leg.Price) <= 1));
-            Assert.All(report.Fills, fill => Assert.Equal(fill.Price, Instrument.TaiwanIndexFutures.RoundToTick(fill.Price)));
-            var minimum = name switch
-            {
-                "TX_SX" => golden.Count,
-                "OB" => 34,
-                "TX_EKel14" => 39,
-                _ => 1,
-            };
-            Assert.True(matched >= minimum, $"{name} matched {matched} of {golden.Count} MultiCharts entries (engine trades {report.Trades.Count}).");
-        }
-    }
-
-    private sealed class McLeg
-    {
-        public string Strategy { get; set; } = "";
-        public string Action { get; set; } = "";
-        public string Signal { get; set; } = "";
-        public string Date { get; set; } = "";
-        public string Time { get; set; } = "";
-        public double Price { get; set; }
-
-        public DateTimeOffset Stamp() => new(DateTime.Parse($"{Date} {Time}"), TimeSpan.FromHours(8));
-    }
-
-    private static string FindRepo()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "AlgoTrader.slnx")))
-            {
-                return dir.FullName;
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new DirectoryNotFoundException("Repository root was not found.");
-    }
 }

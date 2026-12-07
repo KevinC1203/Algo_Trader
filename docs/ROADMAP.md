@@ -8,7 +8,7 @@ Prioritized from the 2026-12-07 snapshot in [STATUS.md](STATUS.md). Each item is
 
 Acceptance:
 
-- Review and merge [PR #13](https://github.com/KevinC1203/Algo_Trader/pull/13).
+- Keep `main` green after built-in strategy and catalog changes land.
 - After merge, `POST /api/barsources`, tick start, and the plus-card UI still behave as in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 2. Verify Fubon test-environment login on a machine with the SDK
@@ -86,7 +86,7 @@ Risk: `LiveTradingGate` is one kill switch. Document whether kill stops every ru
 
 ## 8. CI
 
-Backend fails before compile while `PL2CS_READ_TOKEN` is empty. That is an Actions secret, not a code change. After Kevin adds it, the workflow already installs pine2py and runs `dotnet test AlgoTrader.slnx --configuration Release`.
+Backend fails before compile while `PL2CS_READ_TOKEN` is empty. That is an Actions secret, not a code change. Once set, the workflow installs pine2py and runs `dotnet test AlgoTrader.slnx --configuration Release`.
 
 Acceptance: the backend job on `cursor/live-tick-trading` gets past `Fetch private PL2CS submodule` and the test step is the thing that reports pass or fail.
 
