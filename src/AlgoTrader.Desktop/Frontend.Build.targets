@@ -1,0 +1,79 @@
+<Project>
+  <PropertyGroup>
+    <WebProjectDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\web'))</WebProjectDir>
+    <WebDistDir>$(WebProjectDir)/dist</WebDistDir>
+    <WebDistIndex>$(WebDistDir)/index.html</WebDistIndex>
+    <SkipFrontendBuild Condition="'$(SkipFrontendBuild)' == '' and !$([MSBuild]::IsOSPlatform('Windows'))">true</SkipFrontendBuild>
+    <SkipFrontendBuild Condition="'$(SkipFrontendBuild)' == ''">false</SkipFrontendBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <WebBuildInputs Include="$(WebProjectDir)/package.json" />
+    <WebBuildInputs Include="$(WebProjectDir)/package-lock.json" />
+    <WebBuildInputs Include="$(WebProjectDir)/vite.config.ts" />
+    <WebBuildInputs Include="$(WebProjectDir)/index.html" />
+    <WebBuildInputs Include="$(WebProjectDir)/tsconfig.json" />
+    <WebBuildInputs Include="$(WebProjectDir)/src/**" />
+  </ItemGroup>
+
+  <Target Name="EnsureNpmInstalled"
+          BeforeTargets="RestoreWebNodeModules"
+          Condition="'$(SkipFrontendBuild)' != 'true'">
+    <Exec Command="npm --version"
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          StandardOutputImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="_NpmExitCode" />
+    </Exec>
+    <Error Condition="'$(_NpmExitCode)' != '0'"
+           Text="Node.js npm is required to build the AlgoTrader React UI. Install Node.js 22+ (https://nodejs.org/), ensure npm is on PATH, then rebuild. To skip the UI build: dotnet build -p:SkipFrontendBuild=true" />
+  </Target>
+
+  <Target Name="RestoreWebNodeModules"
+          BeforeTargets="BuildWebDist"
+          Condition="'$(SkipFrontendBuild)' != 'true' and !Exists('$(WebProjectDir)/node_modules')">
+    <Message Importance="high" Text="Running npm ci in $(WebProjectDir) because node_modules is missing." />
+    <Exec WorkingDirectory="$(WebProjectDir)" Command="npm ci" />
+  </Target>
+
+  <Target Name="BuildWebDist"
+          BeforeTargets="Build"
+          Inputs="@(WebBuildInputs)"
+          Outputs="$(WebDistIndex)"
+          Condition="'$(SkipFrontendBuild)' != 'true'">
+    <Message Importance="high" Text="Building React frontend (Vite) in $(WebProjectDir)." />
+    <Exec WorkingDirectory="$(WebProjectDir)" Command="npm run build" />
+    <Error Condition="!Exists('$(WebDistIndex)')"
+           Text="Vite build did not produce $(WebDistIndex). Check npm run build output in $(WebProjectDir)." />
+  </Target>
+
+  <Target Name="CopyFrontendToOutputDirectory"
+          AfterTargets="Build"
+          DependsOnTargets="BuildWebDist"
+          Condition="'$(SkipFrontendBuild)' != 'true' and Exists('$(WebDistIndex)')">
+    <PropertyGroup>
+      <_FrontendWwwRootOut>$([System.IO.Path]::GetFullPath('$(OutputPath)wwwroot'))</_FrontendWwwRootOut>
+    </PropertyGroup>
+    <MakeDir Directories="$(_FrontendWwwRootOut)" />
+    <ItemGroup>
+      <_FrontendDistFile Include="$(WebDistDir)/**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_FrontendDistFile)"
+          DestinationFiles="@(_FrontendDistFile->'$(_FrontendWwwRootOut)/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="Copied frontend dist to $(_FrontendWwwRootOut)" />
+  </Target>
+
+  <Target Name="AddFrontendToPublish"
+          BeforeTargets="ComputeFilesToPublish"
+          DependsOnTargets="BuildWebDist"
+          Condition="'$(SkipFrontendBuild)' != 'true' and Exists('$(WebDistIndex)')">
+    <ItemGroup>
+      <_FrontendDistPublish Include="$(WebDistDir)/**" />
+      <ResolvedFileToPublish Include="@(_FrontendDistPublish)">
+        <RelativePath>wwwroot/%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>

@@ -34,9 +34,11 @@ SDK pin: `global.json` wants `10.0.100` with `latestFeature` roll-forward. CI us
 
 ```bash
 git submodule update --init -- external/PL2CS external/pine2py
-dotnet test AlgoTrader.slnx
+dotnet test AlgoTrader.slnx -p:SkipFrontendBuild=true
 cd src/web && npm ci && npm run build
 ```
+
+Windows Desktop (`AlgoTrader.Desktop`) runs `npm ci` / `npm run build` during MSBuild and copies `src/web/dist` to `wwwroot` unless `-p:SkipFrontendBuild=true`. CI backend passes that flag (no Node). Linux Desktop stub skips the frontend target by default.
 
 Private submodules need a GitHub token that can read `KevinC1203/PL2CS` and `KevinC1203/pine2py`:
 
