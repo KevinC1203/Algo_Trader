@@ -51,7 +51,7 @@ Risk: PL2CS `LiveSession` also keeps a theoretical position (pin `f3f35a9` appli
 
 ## 5. Re-pin PL2CS after PR #9 merges
 
-The gitlink is `f3f35a9` on `cursor/broker-fill-position-f7da` (not merged to PL2CS `main` yet).
+The gitlink is `f3f35a9` on PL2CS `main`.
 
 Acceptance:
 
