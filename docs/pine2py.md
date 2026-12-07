@@ -8,7 +8,8 @@ Pine strategies are compiled by [pine2py](https://github.com/KevinC1203/pine2py)
 | --- | --- |
 | Repository | `https://github.com/KevinC1203/pine2py.git` (private) |
 | Submodule path | `external/pine2py` |
-| Commit | `6a55a2abae60a6790a54e828305ff2d534afeffc` (`6a55a2a` on `main`, 2026-12-04) |
+| Branch tracked | `main` |
+| Commit | `244dd10f9510efd5f042de706d1db875fd635e90` |
 
 That commit adds the shared live-trading interface v1. `schemas/live-interface.v1.json` is the same document PL2CS uses. IR stays `format: pine2py-ir`, `irVersion: 1`.
 
